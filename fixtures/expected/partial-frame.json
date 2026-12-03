@@ -1,0 +1,23 @@
+{
+  "delaysMs": [
+    100,
+    100,
+    100
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 3,
+  "hasTransparency": false,
+  "height": 32,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "partial-frame",
+  "rawDelaysCs": [
+    10,
+    10,
+    10
+  ],
+  "width": 32,
+  "zeroDelayFrames": 0
+}

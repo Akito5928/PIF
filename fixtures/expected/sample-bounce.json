@@ -1,0 +1,49 @@
+{
+  "delaysMs": [
+    40,
+    60,
+    40,
+    60,
+    40,
+    60,
+    40,
+    60,
+    40,
+    60,
+    40,
+    60,
+    40,
+    60,
+    40,
+    60
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 16,
+  "hasTransparency": false,
+  "height": 90,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "sample-bounce",
+  "rawDelaysCs": [
+    4,
+    6,
+    4,
+    6,
+    4,
+    6,
+    4,
+    6,
+    4,
+    6,
+    4,
+    6,
+    4,
+    6,
+    4,
+    6
+  ],
+  "width": 160,
+  "zeroDelayFrames": 0
+}

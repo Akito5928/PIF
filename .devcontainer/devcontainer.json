@@ -1,0 +1,10 @@
+{
+  "name": "PIF (Rust + WASM + Node)",
+  "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" }
+  },
+  "postCreateCommand": "rustup target add wasm32-unknown-unknown && curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh && sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils qpdf && python3 -m pip install pikepdf pillow numpy && npm install --no-audit --no-fund && npx playwright install --with-deps chromium",
+  "forwardPorts": [4173, 5173]
+}

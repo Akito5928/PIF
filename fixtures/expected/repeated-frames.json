@@ -1,0 +1,29 @@
+{
+  "delaysMs": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    50
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 6,
+  "hasTransparency": false,
+  "height": 16,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "repeated-frames",
+  "rawDelaysCs": [
+    5,
+    5,
+    5,
+    5,
+    5,
+    5
+  ],
+  "width": 16,
+  "zeroDelayFrames": 0
+}

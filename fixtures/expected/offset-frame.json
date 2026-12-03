@@ -1,0 +1,21 @@
+{
+  "delaysMs": [
+    100,
+    100
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 2,
+  "hasTransparency": false,
+  "height": 24,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "offset-frame",
+  "rawDelaysCs": [
+    10,
+    10
+  ],
+  "width": 24,
+  "zeroDelayFrames": 0
+}

@@ -1,0 +1,20 @@
+{
+  "delaysMs": [
+    100
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 1,
+  "hasTransparency": false,
+  "height": 12,
+  "loop": {
+    "mode": "finite",
+    "totalPlays": 1
+  },
+  "name": "single-frame",
+  "rawDelaysCs": [
+    10
+  ],
+  "width": 20,
+  "zeroDelayFrames": 0
+}

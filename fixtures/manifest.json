@@ -1,0 +1,22 @@
+{
+  "fixtures": [
+    "disposal-background",
+    "disposal-previous",
+    "finite-loop",
+    "high-frame-count",
+    "infinite-loop",
+    "interlaced",
+    "offset-frame",
+    "partial-frame",
+    "photo-jpeg",
+    "repeated-frames",
+    "sample-bounce",
+    "simple-two-frame",
+    "single-frame",
+    "transparent",
+    "unusual-aspect",
+    "variable-duration",
+    "zero-delay",
+    "malformed-truncated"
+  ]
+}

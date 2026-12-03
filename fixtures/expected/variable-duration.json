@@ -1,0 +1,25 @@
+{
+  "delaysMs": [
+    50,
+    100,
+    30,
+    250
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 4,
+  "hasTransparency": false,
+  "height": 12,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "variable-duration",
+  "rawDelaysCs": [
+    5,
+    10,
+    3,
+    25
+  ],
+  "width": 12,
+  "zeroDelayFrames": 0
+}

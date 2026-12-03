@@ -1,0 +1,8 @@
+target/
+node_modules/
+dist/
+web/pif-web/src/wasm/pkg/
+playwright-report/
+test-results/
+*.log
+.DS_Store

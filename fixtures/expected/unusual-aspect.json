@@ -1,0 +1,23 @@
+{
+  "delaysMs": [
+    80,
+    80,
+    80
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 3,
+  "hasTransparency": false,
+  "height": 20,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "unusual-aspect",
+  "rawDelaysCs": [
+    8,
+    8,
+    8
+  ],
+  "width": 200,
+  "zeroDelayFrames": 0
+}

@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ------------------------------------------------------------------ Rust core
+  rust:
+    name: Rust (fmt, clippy, tests, independent PDF verification)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: rustfmt (advisory on the first runs, produces a patch)
+        continue-on-error: true
+        run: |
+          cargo fmt --all -- --check || { cargo fmt --all; git diff > fmt.patch; exit 1; }
+      - name: clippy (advisory until the first clean run, see docs/decisions/0007)
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Unit and integration tests
+        run: cargo test --workspace --all-targets
+      - name: WASM build compiles
+        run: cargo build -p pif-wasm --target wasm32-unknown-unknown --release
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install independent PDF tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils qpdf
+          python -m pip install pikepdf pillow numpy
+      - name: Verify the PDFs written by pif-core with qpdf, poppler and pikepdf
+        run: python tools/verify_pdfs.py target/pif-pdfs
+      - name: Verification tooling self-test (reference writer)
+        run: python tools/verify_pdfs.py --self-test
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-outputs
+          path: |
+            Cargo.lock
+            fmt.patch
+            target/pif-pdfs/*.pdf
+          if-no-files-found: ignore
+
+  # ------------------------------------------------------------------ fixtures
+  fixtures:
+    name: Fixtures are reproducible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/gen_fixtures.py
+      - name: No difference to the committed fixtures
+        run: git diff --exit-code -- fixtures web/pif-web/public/samples
+
+  # ------------------------------------------------------------------ web build + unit tests
+  web:
+    name: Web (WASM build, typecheck, unit tests, production build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build the WASM package
+        run: npm run wasm
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Artifact validation (WASM, workers, samples, CSP, no CDN references)
+        run: node tools/validate-dist.mjs dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-lock
+          path: package-lock.json
+          if-no-files-found: ignore
+
+  # ------------------------------------------------------------------ browser tests
+  e2e:
+    name: E2E (${{ matrix.browser }})
+    needs: web
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Playwright
+        env:
+          PIF_E2E_BROWSERS: ${{ matrix.browser }}
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: |
+            playwright-report
+            test-results
+
+  e2e-edge:
+    name: E2E (Microsoft Edge on Windows)
+    needs: web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npm install --no-audit --no-fund
+      - name: Playwright (real Edge channel)
+        shell: bash
+        env:
+          PIF_E2E_BROWSERS: none
+          PIF_E2E_EDGE: "1"
+        run: npx playwright test

@@ -1,0 +1,418 @@
+import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import {
+  chooseGif, convert, countBytes, downloadPdf, expectedRgba, fixtureNames, frameNumber, gifPath,
+  manifest, plainPdf, readGif, tinyFramesGif,
+} from "./helpers";
+
+test.describe("first screen and input", () => {
+  test("shows the privacy promise and the drop zone", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("privacy")).toHaveText("Your GIF is processed entirely in this browser. The file is not uploaded to a server.");
+    await expect(page.getByTestId("dropzone")).toBeVisible();
+    await expect(page.getByTestId("convert-button")).toHaveCount(0);
+  });
+
+  test("a chosen GIF is analysed and described", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "variable-duration");
+    await expect(page.getByTestId("fact-frames")).toHaveText("4");
+    await expect(page.getByTestId("fact-canvas")).toContainText("12 x 12");
+    await expect(page.getByTestId("fact-total-time")).toHaveText("430 ms");
+    await expect(page.getByTestId("fact-pdf-pages")).toHaveText("4");
+    await expect(page.getByTestId("first-frame")).toBeVisible();
+    await expect(page.getByTestId("convert-button")).toBeEnabled();
+  });
+
+  test("drag and drop works", async ({ page }) => {
+    await page.goto("/");
+    const bytes = readGif("simple-two-frame").toString("base64");
+    await page.evaluate(async (b64) => {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+      const dt = new DataTransfer();
+      dt.items.add(new File([arr], "dropped.gif", { type: "image/gif" }));
+      const zone = document.querySelector('[data-testid="dropzone"]')!;
+      zone.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      zone.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, bytes);
+    await expect(page.getByTestId("fact-file")).toHaveText("dropped.gif");
+    await expect(page.getByTestId("fact-frames")).toHaveText("2");
+  });
+
+  test("a non-GIF file is rejected with the specified message", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({ name: "fake.gif", mimeType: "image/gif", buffer: Buffer.from("this is not a gif at all") });
+    await expect(page.getByTestId("error-message")).toHaveText("Invalid GIF file.");
+    await expect(page.getByTestId("convert-button")).toHaveCount(0);
+  });
+
+  test("a truncated GIF is never partially converted", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles(gifPath("malformed-truncated"));
+    await expect(page.getByTestId("error-message")).toHaveText("Invalid GIF file.");
+    await expect(page.getByTestId("viewer")).toHaveCount(0);
+    await expect(page.getByTestId("download-button")).toHaveCount(0);
+  });
+
+  test("more than 500 frames is refused", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({ name: "many.gif", mimeType: "image/gif", buffer: tinyFramesGif(4, 4, 501) });
+    await expect(page.getByTestId("error-message")).toHaveText("The GIF contains more than 500 frames.");
+  });
+
+  test("oversized files are refused without being read", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({ name: "huge.gif", mimeType: "image/gif", buffer: Buffer.alloc(26 * 1024 * 1024, 1) });
+    await expect(page.getByTestId("error-message")).toContainText("25 MB");
+  });
+
+  test("a dangerous memory estimate blocks conversion until a smaller width is chosen", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({ name: "big-canvas.gif", mimeType: "image/gif", buffer: tinyFramesGif(5000, 5000, 500) });
+    await expect(page.getByTestId("error-message")).toHaveText("Estimated memory usage is above the safe limit.");
+    await expect(page.getByTestId("convert-button")).toBeDisabled();
+    await page.getByTestId("width-select").selectOption("320");
+    await expect(page.getByTestId("convert-button")).toBeEnabled();
+    await expect(page.getByTestId("error-banner")).toHaveCount(0);
+  });
+
+  test("the sample GIF goes through the normal pipeline", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("sample-sample-bounce").click();
+    await page.getByTestId("input-info").waitFor();
+    await expect(page.getByTestId("fact-frames")).toHaveText("16");
+    await convert(page);
+    await expect(page.getByTestId("success-message")).toHaveText("Your GIF has successfully become an unreasonable PDF.");
+  });
+});
+
+test.describe("conversion", () => {
+  test("converts, reports the result and downloads a valid multi-page PDF", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "variable-duration");
+    await convert(page);
+    await expect(page.getByTestId("out-pages")).toHaveText("4");
+    await expect(page.getByTestId("native-note")).toContainText("not guaranteed in ordinary PDF viewers");
+    const pdf = await downloadPdf(page);
+    expect(pdf.subarray(0, 8).toString()).toBe("%PDF-1.4");
+    expect(countBytes(pdf, "/Type /Page /Parent")).toBe(4);
+    expect(countBytes(pdf, "/Dur 0.05 ")).toBe(1);
+    expect(countBytes(pdf, "/Trans << /Type /Trans /S /R >>")).toBe(4);
+    expect(countBytes(pdf, "/JavaScript")).toBe(0);
+    expect(countBytes(pdf, "/Movie")).toBe(0);
+    const text = pdf.toString("latin1");
+    expect(text).toContain("<pif:originalFileName>variable-duration.gif</pif:originalFileName>");
+    expect(text).not.toMatch(/[A-Za-z]:\\|\/home\/|\/mnt\//);
+  });
+
+  test("the downloaded file has a sensible name", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "simple-two-frame");
+    await convert(page);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-button").click()]);
+    expect(dl.suggestedFilename()).toBe("simple-two-frame.pif.pdf");
+  });
+
+  test("output width and background settings are honoured", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "unusual-aspect");
+    await page.getByTestId("width-select").selectOption("320");
+    await expect(page.getByTestId("fact-page-image")).toContainText("200 x 20"); // never enlarged
+    await page.getByTestId("background-select").selectOption("white");
+    await convert(page);
+    const pdf = await downloadPdf(page);
+    expect(countBytes(pdf, "/SMask")).toBe(0);
+  });
+
+  test("transparency is preserved by default", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "transparent");
+    await convert(page);
+    await expect(page.getByTestId("out-transparent-pages")).toHaveText("2");
+    const pdf = await downloadPdf(page);
+    expect(countBytes(pdf, "/SMask ")).toBe(2);
+  });
+
+  test("zero-delay frames are fixed and reported", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "zero-delay");
+    await expect(page.getByTestId("warnings")).toContainText("zero or invalid delay");
+    await convert(page);
+    const pdf = await downloadPdf(page);
+    expect(countBytes(pdf, "/Dur 0.1 ")).toBe(2);
+  });
+
+  test("cancel stops the conversion and keeps nothing", async ({ page }) => {
+    await page.goto("/?pifTestStepDelayMs=60");
+    await chooseGif(page, "high-frame-count");
+    await page.getByTestId("convert-button").click();
+    await expect(page.getByTestId("progress")).toBeVisible();
+    await page.getByTestId("cancel-button").click();
+    await expect(page.getByTestId("info-message")).toContainText("cancelled");
+    await expect(page.getByTestId("viewer")).toHaveCount(0);
+    await expect(page.getByTestId("download-button")).toHaveCount(0);
+    // and the app is usable again
+    await expect(page.getByTestId("convert-button")).toBeEnabled();
+  });
+
+  test("start over clears everything", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "simple-two-frame");
+    await convert(page);
+    await page.getByTestId("reset-button").click();
+    await expect(page.getByTestId("viewer")).toHaveCount(0);
+    await expect(page.getByTestId("input-info")).toHaveCount(0);
+    await expect(page.getByTestId("dropzone")).toBeVisible();
+    await chooseGif(page, "single-frame");
+    await expect(page.getByTestId("fact-frames")).toHaveText("1");
+  });
+
+  test("a single-frame GIF becomes a one-page PDF", async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "single-frame");
+    await convert(page);
+    expect(countBytes(await downloadPdf(page), "/Type /Page /Parent")).toBe(1);
+  });
+});
+
+test.describe("viewer", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/");
+    await chooseGif(page, "variable-duration");
+    await convert(page);
+  });
+
+  test("reads PIF metadata back from the PDF it just made", async ({ page }) => {
+    await expect(page.getByTestId("viewer-notices")).toHaveCount(0);
+    await expect(page.getByTestId("frame-duration")).toHaveText("50 ms");
+    await page.getByTestId("next-button").click();
+    await expect(page.getByTestId("frame-duration")).toHaveText("100 ms");
+    await page.getByTestId("next-button").click();
+    await expect(page.getByTestId("frame-duration")).toHaveText("30 ms");
+  });
+
+  test("play, pause, previous, next and restart", async ({ page }) => {
+    expect(await frameNumber(page)).toBe(1);
+    await page.getByTestId("next-button").click();
+    expect(await frameNumber(page)).toBe(2);
+    await page.getByTestId("prev-button").click();
+    await page.getByTestId("prev-button").click();
+    expect(await frameNumber(page)).toBe(4); // wraps
+    await page.getByTestId("play-button").click();
+    await expect(page.getByTestId("play-button")).toHaveText("Pause");
+    await page.getByTestId("play-button").click();
+    await expect(page.getByTestId("play-button")).toHaveText("Play");
+    const paused = await frameNumber(page);
+    await page.waitForTimeout(500);
+    expect(await frameNumber(page)).toBe(paused); // a paused viewer does not advance
+    await page.getByTestId("restart-button").click();
+    await expect(page.getByTestId("play-button")).toHaveText("Pause");
+  });
+
+  test("playing once stops on the last frame", async ({ page }) => {
+    await page.getByTestId("loop-select").selectOption("once");
+    await page.getByTestId("restart-button").click();
+    await expect(page.getByTestId("play-button")).toHaveText("Play", { timeout: 5000 });
+    expect(await frameNumber(page)).toBe(4);
+  });
+
+  test("looping forever keeps playing", async ({ page }) => {
+    await page.getByTestId("loop-select").selectOption("forever");
+    await page.getByTestId("speed-select").selectOption("2");
+    await page.getByTestId("restart-button").click();
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId("play-button")).toHaveText("Pause");
+  });
+
+  test("speed, loop and effect controls are available and consistent", async ({ page }) => {
+    await expect(page.getByTestId("effect-select")).toBeDisabled();
+    await expect(page.getByTestId("effect-state")).toContainText("Instant");
+    await page.getByTestId("mode-flipbook").click();
+    await expect(page.getByTestId("effect-select")).toBeEnabled();
+    await expect(page.getByTestId("transition-select")).toBeEnabled();
+    for (const eff of ["flip", "fade", "slide", "page-flip"]) {
+      await page.getByTestId("effect-select").selectOption(eff);
+      await page.getByTestId("restart-button").click();
+      await page.waitForTimeout(250);
+      await page.getByTestId("play-button").click();
+    }
+    await page.getByTestId("transition-select").selectOption("300");
+    await expect(page.getByTestId("effect-state")).toContainText("at most 300 ms");
+    await page.getByTestId("mode-instant").click();
+    await expect(page.getByTestId("effect-state")).toContainText("Instant");
+  });
+
+  test("the pages list shows every page and selecting one opens it", async ({ page }) => {
+    await page.getByTestId("tab-pages").click();
+    await expect(page.getByTestId("pages-view")).toBeVisible();
+    await expect(page.getByTestId("page-item")).toHaveCount(4);
+    await page.locator('[data-page="3"]').click();
+    await expect(page.getByTestId("stage")).toBeVisible();
+    expect(await frameNumber(page)).toBe(3);
+  });
+
+  test("keyboard: space toggles playback, arrows step", async ({ page }) => {
+    await page.locator(".stage-wrap").focus();
+    await page.keyboard.press("ArrowRight");
+    expect(await frameNumber(page)).toBe(2);
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("play-button")).toHaveText("Pause");
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("play-button")).toHaveText("Play");
+  });
+
+  test("the preview background for transparent areas can be changed", async ({ page }) => {
+    await page.getByTestId("preview-bg").selectOption("black");
+    await expect(page.locator(".stage-wrap")).toHaveClass(/bg-black/);
+  });
+});
+
+test.describe("viewer with a long PDF", () => {
+  test("500 pages open virtualised and responsive", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({ name: "limit.gif", mimeType: "image/gif", buffer: tinyFramesGif(8, 8, 500) });
+    await page.getByTestId("input-info").waitFor();
+    await expect(page.getByTestId("warnings")).toContainText("large number of pages");
+    await convert(page);
+    await page.getByTestId("tab-pages").click();
+    const rendered = await page.getByTestId("page-item").count();
+    expect(rendered).toBeGreaterThan(0);
+    expect(rendered).toBeLessThan(40); // not 500 DOM nodes
+  });
+});
+
+test.describe("fallbacks", () => {
+  test("a PDF without PIF metadata still opens as ordinary pages", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("pdf-input").setInputFiles({ name: "plain.pdf", mimeType: "application/pdf", buffer: plainPdf() });
+    await page.getByTestId("viewer").waitFor();
+    await expect(page.getByTestId("viewer-notices")).toContainText("PIF metadata was not found. A default preview timing is being used.");
+    await expect(page.getByTestId("frame-duration")).toHaveText("100 ms");
+    await page.getByTestId("tab-pages").click();
+    await expect(page.getByTestId("page-item")).toHaveCount(2);
+  });
+
+  test("a file that is not a PDF is reported, not crashed on", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("pdf-input").setInputFiles({ name: "bad.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a pdf") });
+    await expect(page.getByTestId("error-message")).toHaveText("The PDF could not be opened.");
+  });
+
+  test("prefers-reduced-motion starts in Instant mode and says so", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await chooseGif(page, "simple-two-frame");
+    await convert(page);
+    await expect(page.getByTestId("mode-instant")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("viewer-notices")).toContainText("Flipbook effects were reduced because of performance or accessibility settings.");
+    await page.getByTestId("mode-flipbook").click(); // an explicit choice is honoured
+    await expect(page.getByTestId("mode-flipbook")).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+test.describe("responsive layout", () => {
+  test("no horizontal scrolling on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await chooseGif(page, "partial-frame");
+    await convert(page);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId("play-button")).toBeVisible();
+  });
+});
+
+// Pixel comparison with the independent reference compositor (spec 20.4, visual regression).
+test.describe("visual regression against the reference frames", () => {
+  const names = [
+    "transparent", "partial-frame", "disposal-previous", "disposal-background", "variable-duration",
+    "repeated-frames", "offset-frame", "interlaced", "high-frame-count", "single-frame",
+    "unusual-aspect", "photo-jpeg",
+  ];
+  for (const name of names) {
+    test(`${name}: every PDF page matches the expected frame`, async ({ page }) => {
+      test.setTimeout(120_000);
+      const m = manifest(name);
+      await page.goto("/?pifTest=1");
+      await chooseGif(page, name);
+      await convert(page);
+      const pdf = await downloadPdf(page);
+      await page.waitForFunction(() => Boolean(window.__pif));
+      const b64 = pdf.toString("base64");
+      const want = expectedRgba(name);
+      const w: number = m.width;
+      const h: number = m.height;
+      const frameBytes = w * h * 4;
+      // JPEG is lossy, so it gets its own threshold (spec 20.4); lossless pages are held to the strict one
+      const lossy = Boolean(m.expectJpeg);
+      const step = name === "high-frame-count" ? 7 : 1; // sample every 7th page of the long one
+      for (let i = 0; i < m.frameCount; i += step) {
+        const r = await page.evaluate(([data, idx, scale]) => window.__pif!.renderPageRGBA(data as string, idx as number, scale as number), [b64, i, 4 / 3] as const);
+        expect(r.pageCount).toBe(m.frameCount);
+        expect([r.width, r.height]).toEqual([w, h]);
+        if (lossy) {
+          // JPEG: compare 4x4 block averages (what a lossy codec preserves), mean error <= 4
+          const k = 4;
+          let sum = 0;
+          let n = 0;
+          for (let by = 0; by + k <= h; by += k) {
+            for (let bx = 0; bx + k <= w; bx += k) {
+              for (let c = 0; c < 3; c += 1) {
+                let e = 0;
+                let g = 0;
+                for (let y = 0; y < k; y += 1) {
+                  for (let x = 0; x < k; x += 1) {
+                    const p = (by + y) * w + bx + x;
+                    const a = want[i * frameBytes + p * 4 + 3] / 255;
+                    e += want[i * frameBytes + p * 4 + c] * a + 255 * (1 - a);
+                    g += r.data[p * 4 + c];
+                  }
+                }
+                sum += Math.abs(e - g) / (k * k);
+                n += 1;
+              }
+            }
+          }
+          expect(sum / n, `${name} page ${i + 1}: pooled mean error (JPEG)`).toBeLessThanOrEqual(4);
+          continue;
+        }
+        let within = 0;
+        let sum = 0;
+        for (let p = 0; p < w * h; p += 1) {
+          const a = want[i * frameBytes + p * 4 + 3] / 255;
+          let worst = 0;
+          for (let c = 0; c < 3; c += 1) {
+            const exp = want[i * frameBytes + p * 4 + c] * a + 255 * (1 - a); // expected, shown over white
+            const d = Math.abs(exp - r.data[p * 4 + c]);
+            worst = Math.max(worst, d);
+            sum += d;
+          }
+          if (worst <= 12) within += 1;
+        }
+        const fraction = within / (w * h);
+        const mean = sum / (w * h * 3);
+        expect(fraction, `${name} page ${i + 1}: share of pixels within tolerance`).toBeGreaterThanOrEqual(0.98);
+        expect(mean, `${name} page ${i + 1}: mean error`).toBeLessThanOrEqual(3);
+      }
+    });
+  }
+});
+
+test("every decodable fixture converts end to end", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  for (const name of fixtureNames()) {
+    const m = manifest(name);
+    if (m.expectError) continue;
+    await page.getByTestId("file-input").setInputFiles(gifPath(name));
+    await page.getByTestId("input-info").waitFor();
+    await page.getByTestId("convert-button").click();
+    await page.getByTestId("viewer").waitFor({ timeout: 30_000 });
+    const pdf = await downloadPdf(page);
+    expect(countBytes(pdf, "/Type /Page /Parent"), name).toBe(m.frameCount);
+    expect(fs.statSync(gifPath(name)).size).toBeGreaterThan(0);
+    await page.getByTestId("reset-button").click();
+  }
+});

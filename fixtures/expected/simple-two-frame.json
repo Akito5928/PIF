@@ -1,0 +1,21 @@
+{
+  "delaysMs": [
+    100,
+    200
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 2,
+  "hasTransparency": false,
+  "height": 16,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "simple-two-frame",
+  "rawDelaysCs": [
+    10,
+    20
+  ],
+  "width": 16,
+  "zeroDelayFrames": 0
+}

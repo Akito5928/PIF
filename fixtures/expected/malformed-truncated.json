@@ -1,0 +1,4 @@
+{
+  "expectError": "invalid_gif",
+  "name": "malformed-truncated"
+}

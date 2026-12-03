@@ -1,0 +1,21 @@
+{
+  "delaysMs": [
+    100,
+    100
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 2,
+  "hasTransparency": false,
+  "height": 20,
+  "loop": {
+    "mode": "infinite"
+  },
+  "name": "interlaced",
+  "rawDelaysCs": [
+    10,
+    10
+  ],
+  "width": 16,
+  "zeroDelayFrames": 0
+}

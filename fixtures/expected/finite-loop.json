@@ -1,0 +1,22 @@
+{
+  "delaysMs": [
+    100,
+    100
+  ],
+  "expectError": null,
+  "expectJpeg": false,
+  "frameCount": 2,
+  "hasTransparency": false,
+  "height": 8,
+  "loop": {
+    "mode": "finite",
+    "totalPlays": 3
+  },
+  "name": "finite-loop",
+  "rawDelaysCs": [
+    10,
+    10
+  ],
+  "width": 8,
+  "zeroDelayFrames": 0
+}
