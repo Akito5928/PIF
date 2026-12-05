@@ -14,7 +14,7 @@ Legend: 🟢 executed and verified here (evidence given) · 🟡 implemented, aw
 | [ ] フレームを正しく合成できる | 🟡 | `compositor.rs` + independent reference compositor; the Viewer's pixels equal the reference for 5 fixtures 🟢 |
 | [ ] partial frame / transparency / disposal | 🟡 | fixtures `partial-frame`, `transparent`, `disposal-*`, `offset-frame`; reference-layout PDFs bit-exact 🟢 |
 | [ ] 可変フレーム時間を保持できる | 🟡 | `/Dur` and XMP durations verified on the PDF layout 🟢; Rust path unexecuted |
-| [ ] PNG/JPEG自動選択 | 🟡 | threshold logic unit-tested in Rust (unexecuted); both embedding layouts verified with qpdf/poppler/pdf.js 🟢 |
+| [ ] PNG/JPEG自動選択 | 🟡 | threshold logic unit-tested in Rust (unexecuted); both embedding layouts verified with qpdf/poppler/pdf.js 🟢. **A first CI run failed the JPEG fidelity check; fixed by ADR 0012 (own encoder, byte-exact reference), awaiting the next CI run** |
 | [ ] PDFを生成できる | 🟡 | `pdf_builder.rs`; identical layout from the reference writer passes every third-party check 🟢 |
 | [ ] 1フレーム = 1ページ | 🟡 | Rust test per fixture; layout 🟢 |
 | [ ] 動画ストリームが含まれない | 🟡 | validator rejects `/Movie`, `/RichMedia`, `/Subtype /Video`, JS, launch, attachments; test injects one |

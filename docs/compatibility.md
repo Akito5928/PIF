@@ -52,5 +52,5 @@ that some viewers honour in presentation mode; nothing is claimed until a row ab
 ## Dependency licenses
 
 Expected from the upstream projects (to be confirmed with `cargo deny`/`license-checker` at the first release, as required by the release checklist):
-miniz_oxide (MIT / Zlib / Apache-2.0), jpeg-encoder (MIT / Apache-2.0), serde and thiserror (MIT / Apache-2.0), wasm-bindgen (MIT / Apache-2.0),
+miniz_oxide (MIT / Zlib / Apache-2.0), serde and thiserror (MIT / Apache-2.0), wasm-bindgen (MIT / Apache-2.0),
 pdfjs-dist (Apache-2.0), React and React DOM (MIT), Vite, Vitest and Playwright (MIT / Apache-2.0).

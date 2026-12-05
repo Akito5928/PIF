@@ -2,7 +2,7 @@
 // viewer stays testable without a browser PDF engine. PDF.js is bundled locally; no CDN.
 
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
   DEFAULT_FRAME_MS,
@@ -19,6 +19,8 @@ export type TimingSource = "pif" | "default";
 
 export interface PdfSession {
   doc: PDFDocumentProxy;
+  /** Destroying the loading task releases the document in every PDF.js version (doc.destroy() is gone in 6.x). */
+  task: PDFDocumentLoadingTask;
   blob: Blob;
   pageCount: number;
   /** Intrinsic page size in PDF points of page 1 (all PIF pages share it). */
@@ -71,6 +73,7 @@ export async function openPdfSession(bytes: Uint8Array): Promise<PdfSession> {
   }
   return {
     doc,
+    task,
     blob,
     pageCount,
     pageWidthPt: vp.width,
@@ -86,7 +89,7 @@ export async function openPdfSession(bytes: Uint8Array): Promise<PdfSession> {
 export async function closePdfSession(s: PdfSession | null): Promise<void> {
   if (!s) return;
   try {
-    await s.doc.destroy();
+    await s.task.destroy();
   } catch {
     /* already destroyed */
   }

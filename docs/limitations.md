@@ -31,7 +31,7 @@ Spec 0 asks that anything not implemented exactly as specified is **recorded wit
 
 ## C. Likeliest first-CI fix-ups (written without a compiler)
 
-1. `jpeg-encoder` 0.6: the code assumes `Encoder::new(&mut Vec<u8>, quality)` and `encode(&mut self, rgb, w, h, ColorType::Rgb)`.
+1. `jpeg.rs` (own encoder, ADR 0012) was ported from the Python reference without a compiler; its `golden_vectors_match_the_reference_encoder` test requires byte-identical output, so a logic slip is caught immediately and a compile slip is local to one file.
 2. Borrow-checker details in `validation.rs` (closures over `objects`) and `pdf_builder.rs` (`cache.get` followed by `alloc` in the `else` branch).
 3. `str::rsplit([char; 2])` needs a recent stable Rust (fine on current stable).
 4. clippy style lints (for example `needless_range_loop`, `field_reassign_with_default`) and rustfmt differences: advisory in CI at first.

@@ -3,7 +3,7 @@
 //! "PNG" frames are stored as zlib streams of PNG-filtered rows and referenced from the
 //! PDF with `/FlateDecode` + `/Predictor 15`, which is exactly the PNG IDAT payload
 //! format. Transparency uses a separate 8-bit gray image used as `/SMask`.
-//! JPEG frames are baseline JFIF streams stored with `/DCTDecode`.
+//! JPEG frames are baseline JFIF streams (4:2:0, see `jpeg.rs`) stored with `/DCTDecode`.
 
 use crate::error::{PifError, Result};
 use crate::frame_processor::has_transparency;
@@ -126,15 +126,8 @@ fn flate_filtered(data: &[u8], width: usize, height: usize, bpp: usize) -> Vec<u
 }
 
 fn encode_jpeg(rgb: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>> {
-    if width == 0 || height == 0 || width > 65_535 || height > 65_535 {
-        return Err(PifError::PdfGeneration("invalid JPEG dimensions".into()));
-    }
-    let mut out: Vec<u8> = Vec::new();
-    let mut encoder = jpeg_encoder::Encoder::new(&mut out, quality);
-    encoder
-        .encode(rgb, width as u16, height as u16, jpeg_encoder::ColorType::Rgb)
-        .map_err(|e| PifError::PdfGeneration(format!("JPEG encoding failed: {e}")))?;
-    Ok(out)
+    // pif-core's own baseline encoder: see jpeg.rs for why the jpeg-encoder crate was dropped.
+    crate::jpeg::encode_rgb(rgb, width as usize, height as usize, quality)
 }
 
 /// Spec 9.2 step 5: JPEG only when it is at least `threshold_percent` smaller.

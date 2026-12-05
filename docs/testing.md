@@ -11,6 +11,7 @@
 | Third-party PDF verification | `tools/verify_pdfs.py` | CI `rust` job | qpdf, pikepdf and poppler (`pdfimages` bit-exact, `pdftocairo` render) agree with the reference frames |
 | Frontend unit tests | `web/pif-web/tests` | `npm test` | timeline, scheduler (fake clock), effects, metadata validation, state machine, formatting, layout, error copy |
 | Browser tests | `tests/e2e` | `npx playwright test` | the specified list (spec 20.5) plus pixel-level visual regression |
+| JPEG diagnostics | `tools/inspect_jpeg.py`, `jpeg.rs` golden vectors, `embedded_jpeg_has_the_expected_quality_tables_and_sampling` | CI | where a JPEG failure comes from: encoder (tables, sampling), embedding, or renderer |
 | Deployed smoke test | `tests/e2e-deployed` | `deploy.yml` | live page, WASM load, one conversion, no third-party request |
 
 ## Independent oracles
@@ -34,7 +35,7 @@ GIF pixel) over white, and compares with the expected frame composited over whit
 | Real Chromium 157: the actual `Viewer`, `FrameStore`, `PlaybackController`, `PagesView` bundled with esbuild, reference PDFs, CSP active | 41 / 41 checks (metadata read-back, fallbacks, controls, 4 effects, one-shot step effect, reduced motion, 500-page virtualisation, stage pixels incl. transparency, 390 px layout) |
 | Python mirrors of the Rust time conversion and duration formatting | equal on all samples |
 
-Two real bugs were found and fixed by those runs: a floor of 64 px on the render width blurred small GIFs, and a store created in
+Three real bugs were found and fixed by those runs (the third, `doc.destroy()` missing in PDF.js 6.x, when the JPEG investigation re-ran the harness; see `jpeg-investigation.md`): a floor of 64 px on the render width blurred small GIFs, and a store created in
 `useMemo` was disposed by React StrictMode's double effect (empty thumbnails).
 
 ## What was **not** executed

@@ -7,6 +7,7 @@ declare global {
   interface Window {
     __pif?: {
       renderPageRGBA(base64: string, pageIndex: number, scale: number): Promise<{ width: number; height: number; data: number[]; pageCount: number }>;
+      decodeJpegRGBA(base64: string): Promise<{ width: number; height: number; data: number[] }>;
     };
   }
 }
@@ -16,7 +17,8 @@ window.__pif = {
     const bin = atob(base64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-    const doc = await getDocument({ data: bytes, isEvalSupported: false }).promise;
+    const task = getDocument({ data: bytes, isEvalSupported: false });
+    const doc = await task.promise;
     const page = await doc.getPage(pageIndex + 1);
     const viewport = page.getViewport({ scale });
     const canvas = document.createElement("canvas");
@@ -26,7 +28,23 @@ window.__pif = {
     await page.render({ canvasContext: ctx, viewport, background: "rgb(255,255,255)" }).promise;
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const out = { width: canvas.width, height: canvas.height, data: Array.from(img.data), pageCount: doc.numPages };
-    await doc.destroy();
+    await task.destroy();
     return out;
+  },
+  /** The browser's own JPEG decoder on a raw DCT stream: separates "PDF.js render" from "encoder quality". */
+  async decodeJpegRGBA(base64) {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+    const canvas = document.createElement("canvas");
+    canvas.width = bmp.width;
+    canvas.height = bmp.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+    return { width: canvas.width, height: canvas.height, data: Array.from(ctx.getImageData(0, 0, canvas.width, canvas.height).data) };
   },
 };

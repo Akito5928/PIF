@@ -90,6 +90,27 @@ fn jpeg_is_chosen_only_when_it_is_much_smaller() {
 }
 
 #[test]
+fn embedded_jpeg_has_the_expected_quality_tables_and_sampling() {
+    // Regression for the CI failure "photo-jpeg pooled 5.1 instead of 2.2": look inside the DCT stream.
+    let r = convert("photo-jpeg", opts());
+    let start = {
+        let at = r.pdf.windows(10).position(|w| w == b"/DCTDecode").expect("a DCT image");
+        let rel = r.pdf[at..].windows(7).position(|w| w == b"stream\n").expect("stream keyword");
+        at + rel + 7
+    };
+    let jpeg = &r.pdf[start..];
+    assert_eq!(&jpeg[..2], &[0xFF, 0xD8], "SOI");
+    let dqt: Vec<usize> = (0..jpeg.len() - 1).filter(|&i| jpeg[i] == 0xFF && jpeg[i + 1] == 0xDB).take(2).collect();
+    assert_eq!(dqt.len(), 2, "luma and chroma quantisation tables");
+    // quality 88: luma table starts 4, 3, ...; chroma table starts 4, 4, ... (libjpeg scaling of Annex K)
+    assert_eq!(&jpeg[dqt[0] + 5..dqt[0] + 7], &[4, 3]);
+    assert_eq!(&jpeg[dqt[1] + 5..dqt[1] + 7], &[4, 4]);
+    let sof = (0..jpeg.len() - 1).find(|&i| jpeg[i] == 0xFF && jpeg[i + 1] == 0xC0).expect("baseline SOF0");
+    assert_eq!(jpeg[sof + 11], 0x22, "luma sampling 2x2 (4:2:0)");
+    assert_eq!(jpeg[sof + 14], 0x11, "Cb sampling 1x1");
+}
+
+#[test]
 fn transparent_frames_use_a_soft_mask() {
     let r = convert("transparent", opts());
     assert_eq!(r.summary.transparent_frames, 2);

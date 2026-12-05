@@ -30,6 +30,8 @@ import zlib
 
 import numpy as np
 import pikepdf
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ref_jpeg
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -120,9 +122,8 @@ def ref_pdf(name, meta, frames):
         if has_a:
             sm = zlib.compress(png_filter(alpha, 1), 6)
         else:
-            buf = io.BytesIO()
-            Image.fromarray(f[:, :, :3], "RGB").save(buf, "JPEG", quality=88)
-            jpeg = buf.getvalue()
+            # the same encoder that pif-core's jpeg.rs ports (byte-identical, see tools/ref_jpeg.py)
+            jpeg = ref_jpeg.encode_rgb(f[:, :, :3].tobytes(), w, h, 88)
             if len(jpeg) * 100 <= len(png) * 85:
                 img_data, fmt = jpeg, "jpeg"
         key = (img_data, sm, fmt)
@@ -265,9 +266,15 @@ def verify(name, pdf_bytes, meta, frames, workdir):
                 raw = float(np.abs(color - ref[:, :, :3]).mean())
                 pooled = float(np.abs(pool(color) - pool(ref[:, :, :3])).mean())
                 worst_mean = max(worst_mean, pooled)
-                # JPEG thresholds (spec 20.4): 4x4-averaged mean error <= 4, per-pixel mean error <= 20
+                # (a) EMBEDDING: poppler's decode of the page image must equal an independent decode of the very
+                #     same DCT bytes (Pillow/libjpeg). A difference here means the PDF object, not the encoder.
+                stream = Image.open(io.BytesIO(bytes(im.read_raw_bytes()))).convert("RGB")
+                embed = float(np.abs(pool(color) - pool(np.asarray(stream).astype(np.int32))).mean())
+                if embed > 0.5:
+                    problems.append(f"page {i + 1}: EMBEDDING: poppler and libjpeg decode the same JPEG bytes differently (pooled {embed:.2f})")
+                # (b) ENCODER FIDELITY (spec 20.4 JPEG threshold, unchanged): 4x4-averaged mean error <= 4, per-pixel <= 20
                 if pooled > 4.0 or raw > 20.0:
-                    problems.append(f"page {i + 1}: JPEG image error too large (pooled {pooled:.2f}, per-pixel {raw:.2f})")
+                    problems.append(f"page {i + 1}: ENCODER FIDELITY: JPEG differs from the source (pooled {pooled:.2f} > 4, per-pixel {raw:.2f})")
             else:
                 if not np.array_equal(color, ref[:, :, :3].astype(np.int32)):
                     bad = int((color != ref[:, :, :3]).any(axis=2).sum())

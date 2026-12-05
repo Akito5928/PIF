@@ -52,6 +52,9 @@ jobs:
           python -m pip install pikepdf pillow numpy
       - name: Verify the PDFs written by pif-core with qpdf, poppler and pikepdf
         run: python tools/verify_pdfs.py target/pif-pdfs
+      - name: JPEG inspection of the real pif-core output (markers, sampling, effective quality, per-decoder error)
+        if: always()
+        run: python tools/inspect_jpeg.py target/pif-pdfs/photo-jpeg.pdf
       - name: Verification tooling self-test (reference writer)
         run: python tools/verify_pdfs.py --self-test
 

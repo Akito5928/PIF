@@ -11,6 +11,7 @@ pub mod frame_processor;
 pub mod gif_decoder;
 pub mod image_encoder;
 pub mod input;
+pub mod jpeg;
 pub mod metadata;
 pub mod pdf_builder;
 pub mod timing;
