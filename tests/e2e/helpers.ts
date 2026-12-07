@@ -64,6 +64,13 @@ export async function convert(page: Page): Promise<void> {
   await page.getByTestId("viewer").waitFor({ timeout: 30_000 });
 }
 
+/** The PDF the app is showing, read from the page (needs `?pifTest`). No browser download is involved. */
+export async function pdfBytes(page: Page): Promise<Buffer> {
+  await page.waitForFunction(() => Boolean(window.__pif));
+  return Buffer.from(await page.evaluate(() => window.__pif!.currentPdfBase64()), "base64");
+}
+
+/** A real browser download (Download button). Use it only where the download itself is under test. */
 export async function downloadPdf(page: Page): Promise<Buffer> {
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-button").click()]);
   const p = await dl.path();

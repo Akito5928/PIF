@@ -2,8 +2,10 @@ export {};
 declare global {
   interface Window {
     __pif?: {
-      renderPageRGBA(base64: string, pageIndex: number, scale: number): Promise<{ width: number; height: number; data: number[]; pageCount: number }>;
-      decodeJpegRGBA(base64: string): Promise<{ width: number; height: number; data: number[] }>;
+      currentPdfBase64(): Promise<string>;
+      loadPdf(base64: string): Promise<number>;
+      renderPage(pageIndex: number, scale: number): Promise<{ width: number; height: number; rgbaBase64: string }>;
+      decodeJpeg(base64: string): Promise<{ width: number; height: number; rgbaBase64: string }>;
     };
   }
 }

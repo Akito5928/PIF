@@ -46,7 +46,9 @@ that some viewers honour in presentation mode; nothing is claimed until a row ab
 | Browser | Status |
 |---|---|
 | Chromium 157 (Playwright, Viewer-level checks with reference PDFs) | Verified for the Viewer |
-| Chrome, Edge, Firefox, WebKit: full app incl. WASM conversion | TBD (CI matrix: `e2e`, `e2e-edge`) |
+| Chrome (Chromium), Firefox: full app incl. WASM conversion | Verified in CI by the project owner (Playwright 1.49.1) |
+| WebKit (Playwright build) | TBD: environment fixed (ADR 0014), awaiting a CI run |
+| Microsoft Edge on Windows | TBD: browser crash worked around (ADR 0015) and one app race fixed (ADR 0013), awaiting a CI run |
 | Safari | Unknown. Playwright's WebKit is not Safari; test by hand on macOS / iOS |
 
 ## Dependency licenses

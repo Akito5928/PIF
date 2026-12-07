@@ -59,7 +59,7 @@ jobs:
   smoke:
     name: Smoke test the deployed site (top page + WASM load + one conversion)
     needs: deploy
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # pinned, see ci.yml (Playwright 1.49.1 does not support ubuntu-latest = 26.04)
     steps:
       - uses: actions/checkout@v4
         with:

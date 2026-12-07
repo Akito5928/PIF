@@ -112,3 +112,8 @@ by the author yet; PDF viewer compatibility is mostly `Unknown`; the Viewer need
 ## License
 
 MIT, see [`LICENSE`](LICENSE). Dependency licenses are listed in [`docs/compatibility.md`](docs/compatibility.md#dependency-licenses).
+
+## Browser tests and CI platform notes
+
+* The browser jobs run on **`ubuntu-24.04`** and **`windows-2025`** on purpose: `ubuntu-latest` is Ubuntu 26.04, which the pinned Playwright 1.49.1 cannot install WebKit on (ADR 0014).
+* Microsoft Edge is attached over `--remote-debugging-port` because Edge 152+ crashes on downloads over Playwright's default pipe transport (ADR 0015).

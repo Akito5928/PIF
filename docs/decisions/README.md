@@ -13,3 +13,6 @@ Each file records one decision, why, and what it costs. Added whenever the speci
 * [0009-csp-and-test-hooks](0009-csp-and-test-hooks.md): Content-Security-Policy and test hooks
 * [0010-verification-strategy](0010-verification-strategy.md): Independent verification instead of self-comparison
 * [0011-pdf-image-storage](0011-pdf-image-storage.md): PNG-style Flate with predictor 15 plus soft mask; `/Group` on pages
+* [0013-synchronous-state-transitions](0013-synchronous-state-transitions.md): Start over / file selection race
+* [0014-pin-ci-operating-systems](0014-pin-ci-operating-systems.md): why the browser jobs are pinned (WebKit install failure)
+* [0015-edge-download-crash-and-cdp-port-transport](0015-edge-download-crash-and-cdp-port-transport.md): Edge download crash and the port transport

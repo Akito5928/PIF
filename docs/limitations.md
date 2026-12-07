@@ -12,7 +12,7 @@ Spec 0 asks that anything not implemented exactly as specified is **recorded wit
 | 4 | Sample **pif-core** PDFs are not in `fixtures/pdfs` | only pif-core can write them | CI uploads `target/pif-pdfs`; commit the ones you like. Until then `fixtures/pdfs/reference/` holds six PDFs in the same layout written by the reference writer (labelled as such) |
 | 5 | GitHub Pages deployment and the live URL | needs your repository | follow `docs/development.md`; the demo URL in the README is a placeholder |
 | 6 | The pinned PDF.js (4.10.38) was not the version used for the browser checks (6.2.108 was available offline) | offline | CI runs the pinned one; the APIs used (`getDocument`, `getPage`, `render({canvasContext, viewport, background})`, `getMetadata().metadata.getRaw()`) exist in both |
-| 7 | Safari, Edge, Firefox and WebKit runs | not available | CI matrix runs Chromium, Firefox, WebKit (not Safari) and Edge on Windows; Safari needs a manual pass |
+| 7 | WebKit and Edge runs | not available here (no WebKit build, no Windows) | CI: WebKit on `ubuntu-24.04`, Edge on `windows-2025` over `--remote-debugging-port` (ADR 0014, 0015). The fixes were reasoned from evidence and tested for mechanics in Chromium; only a CI run proves them. Safari needs a manual pass |
 | 8 | PDF viewer compatibility (Acrobat, Chrome/Edge/Firefox built-ins, Preview) | cannot be run here | manual procedure in `compatibility.md`; cells stay `TBD` |
 
 ## B. Design limits and deviations

@@ -14,6 +14,23 @@
 | JPEG diagnostics | `tools/inspect_jpeg.py`, `jpeg.rs` golden vectors, `embedded_jpeg_has_the_expected_quality_tables_and_sampling` | CI | where a JPEG failure comes from: encoder (tables, sampling), embedding, or renderer |
 | Deployed smoke test | `tests/e2e-deployed` | `deploy.yml` | live page, WASM load, one conversion, no third-party request |
 
+## Browser matrix and how the jobs run
+
+| Job | OS | Browser | Notes |
+|---|---|---|---|
+| `e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)` | `ubuntu-24.04` (pinned, ADR 0014) | Playwright 1.49.1 builds | WebKit is Playwright's WebKit, not Safari |
+| `e2e-edge` | `windows-2025` (pinned) | the Edge installed on the image, version printed in the log | attached over `--remote-debugging-port` (ADR 0015) |
+| deploy smoke test | `ubuntu-24.04` | Chromium | against the live URL |
+
+Every browser job prints OS and Playwright version first. Downloads are real only in two tests; the other tests read the PDF from the page (`?pifTest`).
+The 17-fixture end-to-end test is one test per fixture. A regression test covers "choose a file straight after Start over" (ADR 0013).
+
+### Reproducing the app-level tests without WASM
+
+The real `App`, converter worker, client and Viewer can be bundled with esbuild and run in Chromium with `crates/pif-wasm` replaced by a stub that has the same exports and JSON
+shapes and returns pre-made PDFs. That is how the reset race was reproduced (11 of 17 fixtures reached `input-info` before the fix, 17 of 17 after, at 0, 150 and 400 ms of delayed
+PDF.js termination). It does not replace the real E2E suite; it exists to debug app logic without a Rust toolchain.
+
 ## Independent oracles
 
 A test that compares code with itself proves little. Expected pixels come from `tools/gen_fixtures.py`, which implements GIF
@@ -37,6 +54,11 @@ GIF pixel) over white, and compares with the expected frame composited over whit
 
 Three real bugs were found and fixed by those runs (the third, `doc.destroy()` missing in PDF.js 6.x, when the JPEG investigation re-ran the harness; see `jpeg-investigation.md`): a floor of 64 px on the render width blurred small GIFs, and a store created in
 `useMemo` was disposed by React StrictMode's double effect (empty thumbnails).
+
+## Findings from the Edge / WebKit investigation
+
+* WebKit: environment mismatch (OS newer than the pinned Playwright), not an app problem. Fixed by pinning the OS.
+* Edge: a native browser crash on downloads over the pipe transport (external, documented in Playwright issue 42506) plus one real app bug (Start over race). Both addressed.
 
 ## What was **not** executed
 

@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import fs from "node:fs";
+import { expect, test } from "./fixtures";
 import {
   chooseGif, convert, countBytes, downloadPdf, expectedRgba, extractJpegs, fixtureNames, frameNumber, gifPath,
-  pooledMeanError,
-  manifest, plainPdf, readGif, tinyFramesGif,
+  manifest, pdfBytes, plainPdf, pooledMeanError, readGif, tinyFramesGif,
 } from "./helpers";
 
 test.describe("first screen and input", () => {
@@ -117,31 +115,31 @@ test.describe("conversion", () => {
   });
 
   test("output width and background settings are honoured", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?pifTest=1");
     await chooseGif(page, "unusual-aspect");
     await page.getByTestId("width-select").selectOption("320");
     await expect(page.getByTestId("fact-page-image")).toContainText("200 x 20"); // never enlarged
     await page.getByTestId("background-select").selectOption("white");
     await convert(page);
-    const pdf = await downloadPdf(page);
+    const pdf = await pdfBytes(page);
     expect(countBytes(pdf, "/SMask")).toBe(0);
   });
 
   test("transparency is preserved by default", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?pifTest=1");
     await chooseGif(page, "transparent");
     await convert(page);
     await expect(page.getByTestId("out-transparent-pages")).toHaveText("2");
-    const pdf = await downloadPdf(page);
+    const pdf = await pdfBytes(page);
     expect(countBytes(pdf, "/SMask ")).toBe(2);
   });
 
   test("zero-delay frames are fixed and reported", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?pifTest=1");
     await chooseGif(page, "zero-delay");
     await expect(page.getByTestId("warnings")).toContainText("zero or invalid delay");
     await convert(page);
-    const pdf = await downloadPdf(page);
+    const pdf = await pdfBytes(page);
     expect(countBytes(pdf, "/Dur 0.1 ")).toBe(2);
   });
 
@@ -170,11 +168,25 @@ test.describe("conversion", () => {
     await expect(page.getByTestId("fact-frames")).toHaveText("1");
   });
 
-  test("a single-frame GIF becomes a one-page PDF", async ({ page }) => {
+  test("choosing a file straight after Start over keeps that file (no lost selection)", async ({ page }) => {
+    // Regression: Start over used to finish asynchronously (PDF.js teardown) and wiped a file chosen in the meantime.
     await page.goto("/");
+    for (const name of ["simple-two-frame", "single-frame", "variable-duration"]) {
+      await page.getByTestId("file-input").setInputFiles(gifPath(name));
+      await page.getByTestId("input-info").waitFor();
+      await convert(page);
+      await page.getByTestId("reset-button").click();
+    }
+    await page.getByTestId("file-input").setInputFiles(gifPath("zero-delay")); // immediately after the last reset
+    await expect(page.getByTestId("fact-frames")).toHaveText("3");
+    await expect(page.getByTestId("convert-button")).toBeEnabled();
+  });
+
+  test("a single-frame GIF becomes a one-page PDF", async ({ page }) => {
+    await page.goto("/?pifTest=1");
     await chooseGif(page, "single-frame");
     await convert(page);
-    expect(countBytes(await downloadPdf(page), "/Type /Page /Parent")).toBe(1);
+    expect(countBytes(await pdfBytes(page), "/Type /Page /Parent")).toBe(1);
   });
 });
 
@@ -339,9 +351,9 @@ test.describe("visual regression against the reference frames", () => {
       await page.goto("/?pifTest=1");
       await chooseGif(page, name);
       await convert(page);
-      const pdf = await downloadPdf(page);
-      await page.waitForFunction(() => Boolean(window.__pif));
-      const b64 = pdf.toString("base64");
+      const pdf = await pdfBytes(page);
+      const pageCount = await page.evaluate((b) => window.__pif!.loadPdf(b), pdf.toString("base64"));
+      expect(pageCount).toBe(m.frameCount);
       const want = expectedRgba(name);
       const w: number = m.width;
       const h: number = m.height;
@@ -350,8 +362,8 @@ test.describe("visual regression against the reference frames", () => {
       const lossy = Boolean(m.expectJpeg);
       const step = name === "high-frame-count" ? 7 : 1; // sample every 7th page of the long one
       for (let i = 0; i < m.frameCount; i += step) {
-        const r = await page.evaluate(([data, idx, scale]) => window.__pif!.renderPageRGBA(data as string, idx as number, scale as number), [b64, i, 4 / 3] as const);
-        expect(r.pageCount).toBe(m.frameCount);
+        const r = await page.evaluate(([idx, scale]) => window.__pif!.renderPage(idx as number, scale as number), [i, 4 / 3] as const);
+        const px = Buffer.from(r.rgbaBase64, "base64");
         expect([r.width, r.height]).toEqual([w, h]);
         if (lossy) {
           // JPEG pages are judged in three separately named steps so a failure points at the right layer
@@ -360,11 +372,12 @@ test.describe("visual regression against the reference frames", () => {
             const al = want[i * frameBytes + p * 4 + 3] / 255;
             return want[i * frameBytes + p * 4 + c] * al + 255 * (1 - al);
           };
-          const rendered = (p: number, c: number): number => r.data[p * 4 + c];
+          const rendered = (p: number, c: number): number => px[p * 4 + c];
           const jpegs = extractJpegs(pdf);
           expect(jpegs.length, `${name}: the PDF must contain DCT streams`).toBeGreaterThan(0);
-          const nat = await page.evaluate((d) => window.__pif!.decodeJpegRGBA(d), jpegs[Math.min(i, jpegs.length - 1)].toString("base64"));
-          const native = (p: number, c: number): number => nat.data[p * 4 + c];
+          const nat = await page.evaluate((d) => window.__pif!.decodeJpeg(d), jpegs[Math.min(i, jpegs.length - 1)].toString("base64"));
+          const natPx = Buffer.from(nat.rgbaBase64, "base64");
+          const native = (p: number, c: number): number => natPx[p * 4 + c];
           // 1. ENCODER FIDELITY: the browser's own decode of the JPEG bytes vs the source frame
           expect(pooledMeanError(w, h, native, overWhite), `${name} page ${i + 1}: ENCODER FIDELITY (browser decode vs source, pooled mean error)`).toBeLessThanOrEqual(4);
           // 2. RENDERER: PDF.js output vs the browser's decode of the very same bytes. PDF.js decodes JPEG itself, so the two
@@ -381,7 +394,7 @@ test.describe("visual regression against the reference frames", () => {
           let worst = 0;
           for (let c = 0; c < 3; c += 1) {
             const exp = want[i * frameBytes + p * 4 + c] * a + 255 * (1 - a); // expected, shown over white
-            const d = Math.abs(exp - r.data[p * 4 + c]);
+            const d = Math.abs(exp - px[p * 4 + c]);
             worst = Math.max(worst, d);
             sum += d;
           }
@@ -396,19 +409,19 @@ test.describe("visual regression against the reference frames", () => {
   }
 });
 
-test("every decodable fixture converts end to end", async ({ page }) => {
-  test.setTimeout(180_000);
-  await page.goto("/");
+test.describe("every decodable fixture converts end to end", () => {
+  // One short test per fixture instead of one 17-conversion loop: a failure names its fixture, runs are isolated,
+  // and no browser has to survive 17 conversions and downloads in a row.
   for (const name of fixtureNames()) {
     const m = manifest(name);
     if (m.expectError) continue;
-    await page.getByTestId("file-input").setInputFiles(gifPath(name));
-    await page.getByTestId("input-info").waitFor();
-    await page.getByTestId("convert-button").click();
-    await page.getByTestId("viewer").waitFor({ timeout: 30_000 });
-    const pdf = await downloadPdf(page);
-    expect(countBytes(pdf, "/Type /Page /Parent"), name).toBe(m.frameCount);
-    expect(fs.statSync(gifPath(name)).size).toBeGreaterThan(0);
-    await page.getByTestId("reset-button").click();
+    test(name, async ({ page }) => {
+      await page.goto("/?pifTest=1");
+      await chooseGif(page, name);
+      await convert(page);
+      const pdf = await pdfBytes(page);
+      expect(countBytes(pdf, "/Type /Page /Parent")).toBe(m.frameCount);
+      expect(pdf.subarray(0, 8).toString()).toBe("%PDF-1.4");
+    });
   }
 });

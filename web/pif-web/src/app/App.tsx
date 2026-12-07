@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ConversionFailed, ConverterClient, type ConvertHandle } from "../converter/client";
 import { toPifError } from "../converter/errors";
 import type { WorkerOptions } from "../converter/protocol";
@@ -43,11 +43,31 @@ export function App(): JSX.Element {
   stateRef.current = state;
   const sessionRef = useRef<PdfSession | null>(null);
 
-  const dropSession = useCallback(async (): Promise<void> => {
+  /**
+   * Every action that replaces what is on screen (pick a file, sample, PDF, Start over) takes a new `epoch`.
+   * Work that finishes after a newer action started is discarded, and all state changes of an action
+   * happen synchronously inside its event handler. Nothing may `await` between "the user acted" and
+   * "the state reflects it": a file picked while an old PDF was still being torn down used to be wiped
+   * by the late-finishing reset (found with a real browser, see docs/decisions/0013).
+   */
+  const epoch = useRef(0);
+
+  // Test hook (only with ?pifTest): lets the browser tests read the PDF without a browser download.
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has("pifTest")) return;
+    const w = window as unknown as { __pifPdfBlob?: () => Blob | null };
+    w.__pifPdfBlob = () => sessionRef.current?.blob ?? null;
+    return () => {
+      delete w.__pifPdfBlob;
+    };
+  }, []);
+
+  /** Detaches the current PDF session from the UI immediately; PDF.js is released in the background. */
+  const releaseSession = useCallback((): void => {
     const s = sessionRef.current;
     sessionRef.current = null;
     setSession(null);
-    await closePdfSession(s);
+    void closePdfSession(s);
   }, []);
 
   const analyze = useCallback(
@@ -72,8 +92,9 @@ export function App(): JSX.Element {
   );
 
   const handleBlob = useCallback(
-    async (blob: Blob, name: string): Promise<void> => {
-      await dropSession();
+    (blob: Blob, name: string): void => {
+      epoch.current += 1;
+      releaseSession();
       const source: Source = { name, size: blob.size, blob };
       dispatch({ type: "file-selected", source });
       if (blob.size > CLIENT_MAX_INPUT_BYTES) {
@@ -83,27 +104,32 @@ export function App(): JSX.Element {
       }
       void analyze(source, stateRef.current.settings);
     },
-    [analyze, dropSession],
+    [analyze, releaseSession],
   );
 
   const openSample = useCallback(
     async (file: string): Promise<void> => {
+      const my = ++epoch.current;
       try {
         const r = await fetch(`${import.meta.env.BASE_URL}samples/${file}`);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        await handleBlob(await r.blob(), file);
+        const blob = await r.blob();
+        if (epoch.current !== my) return; // the user did something else while the sample was loading
+        handleBlob(blob, file);
       } catch (e) {
-        await dropSession();
+        if (epoch.current !== my) return;
+        releaseSession();
         dispatch({ type: "file-selected", source: { name: file, size: 0, blob: new Blob() } });
         dispatch({ type: "analysis-failed", error: pifErr("file_read_failed", String(e).slice(0, 120)) });
       }
     },
-    [dropSession, handleBlob],
+    [releaseSession, handleBlob],
   );
 
   const openExternalPdf = useCallback(
     async (file: File): Promise<void> => {
-      await dropSession();
+      const my = ++epoch.current;
+      releaseSession();
       job.current += 1;
       dispatch({ type: "file-selected", source: { name: file.name, size: file.size, blob: file } });
       if (file.size > MAX_PDF_OPEN_BYTES) {
@@ -112,14 +138,19 @@ export function App(): JSX.Element {
       }
       try {
         const s = await openPdfSession(new Uint8Array(await file.arrayBuffer()));
+        if (epoch.current !== my) {
+          void closePdfSession(s); // superseded while it was opening
+          return;
+        }
         sessionRef.current = s;
         setSession(s);
         dispatch({ type: "convert-done", summary: null });
       } catch (e) {
+        if (epoch.current !== my) return;
         dispatch({ type: "analysis-failed", error: pifErr("pdf_open_failed", String(e).slice(0, 160)) });
       }
     },
-    [dropSession],
+    [releaseSession],
   );
 
   const onSettings = (s: ConvertSettings, customColor?: string): void => {
@@ -175,18 +206,20 @@ export function App(): JSX.Element {
 
   const cancel = (): void => handle.current?.cancel();
 
-  const reset = async (): Promise<void> => {
+  const reset = (): void => {
+    epoch.current += 1;
     job.current += 1;
     handle.current?.cancel();
     handle.current = null;
-    client.terminate(); // frees every WASM buffer
-    await dropSession();
+    client.terminate(); // frees every WASM buffer; a new worker starts on demand
+    releaseSession();
     dispatch({ type: "reset" });
     setResetKey((k) => k + 1);
   };
 
-  const changeSettings = async (): Promise<void> => {
-    await dropSession();
+  const changeSettings = (): void => {
+    epoch.current += 1;
+    releaseSession();
     dispatch({ type: "reopen-settings" });
   };
 
@@ -226,7 +259,7 @@ export function App(): JSX.Element {
           <h2 id="pick-h" className="section-title">
             1. Pick a GIF
           </h2>
-          <DropZone onFile={(f) => void handleBlob(f, f.name)} disabled={busy} resetKey={resetKey} />
+          <DropZone onFile={(f) => handleBlob(f, f.name)} disabled={busy} resetKey={resetKey} />
           <div className="row samples">
             <span className="muted">No GIF at hand? Try</span>
             {SAMPLES.map((s) => (
@@ -260,7 +293,7 @@ export function App(): JSX.Element {
 
         {state.source && a && state.phase !== "empty" && <InputInfo source={state.source} a={a} />}
 
-        {state.phase === "error" && state.error && <ErrorBanner error={state.error} onRetry={() => void reset()} />}
+        {state.phase === "error" && state.error && <ErrorBanner error={state.error} onRetry={reset} />}
         {memoryError && state.phase !== "converting" && state.phase !== "done" && <ErrorBanner error={memoryError} />}
         {state.info && (
           <p className="banner info" role="status" data-testid="info-message">
@@ -279,7 +312,7 @@ export function App(): JSX.Element {
               <button type="button" className="btn primary big" disabled={!canConvert(state)} onClick={() => void startConvert()} data-testid="convert-button">
                 Convert to PDF
               </button>
-              <button type="button" className="btn" onClick={() => void reset()} disabled={state.phase === "converting"} data-testid="reset-button-top">
+              <button type="button" className="btn" onClick={reset} disabled={state.phase === "converting"} data-testid="reset-button-top">
                 Start over
               </button>
             </div>
@@ -295,7 +328,7 @@ export function App(): JSX.Element {
             <h2 id="out-h" className="section-title">
               3. Your PDF
             </h2>
-            <OutputInfo summary={state.summary} session={session} onDownload={download} onReset={() => void reset()} onChangeSettings={() => void changeSettings()} />
+            <OutputInfo summary={state.summary} session={session} onDownload={download} onReset={reset} onChangeSettings={changeSettings} />
             <Viewer key={session.blob.size + ":" + session.pageCount} session={session} />
           </section>
         )}
