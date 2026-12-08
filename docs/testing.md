@@ -19,7 +19,7 @@
 | Job | OS | Browser | Notes |
 |---|---|---|---|
 | `e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)` | `ubuntu-24.04` (pinned, ADR 0014) | Playwright 1.49.1 builds | WebKit is Playwright's WebKit, not Safari |
-| `e2e-edge` | `windows-2025` (pinned) | the Edge installed on the image, version printed in the log | attached over `--remote-debugging-port` (ADR 0015) |
+| `e2e-edge` | `windows-2025` (pinned) | the Edge installed on the image, version printed in the log | started with Playwright's own flags and attached over `--remote-debugging-port` (ADR 0015, 0016); evidence artifacts `edge-diagnostics` |
 | deploy smoke test | `ubuntu-24.04` | Chromium | against the live URL |
 
 Every browser job prints OS and Playwright version first. Downloads are real only in two tests; the other tests read the PDF from the page (`?pifTest`).

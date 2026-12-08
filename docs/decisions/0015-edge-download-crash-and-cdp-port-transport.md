@@ -1,6 +1,6 @@
 # ADR 0015: Attach to Edge over --remote-debugging-port; keep real downloads to two tests
 
-Status: accepted (the Windows side could not be run where this was written, see "What is and is not verified")
+Status: accepted; the launch part was corrected by [ADR 0016](0016-edge-launch-flags-match-playwright.md) after the first Edge run (the transport alone was not enough: the hand-written flag list lacked Playwright's Edge-specific switches)
 
 **Symptom (Edge job).** 26 passed, 2 failed, 14 flaky; `TargetClosedError: Target page, context or browser has been closed` in `high-frame-count`; the
 17-fixture test timed out; later tests failed with `TargetClosedError`.

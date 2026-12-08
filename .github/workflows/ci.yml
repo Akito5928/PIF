@@ -182,9 +182,32 @@ jobs:
           PIF_E2E_BROWSERS: none
           PIF_E2E_EDGE: "1"
           # Edge 152+ crashes natively on downloads over Playwright's default --remote-debugging-pipe transport
-          # (microsoft/playwright#42506, MicrosoftEdge/DevTools#461). docs/decisions/0015.
+          # (microsoft/playwright#42506). The browser is started with Playwright's own flags, only the transport differs
+          # (--edge-skip-compat-layer-relaunch among them). docs/decisions/0015 and 0016.
           PIF_BROWSER_TRANSPORT: port
         run: npx playwright test
+      - name: Windows crash evidence (Application Error / WER events, Edge processes)
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $since = (Get-Date).AddHours(-2)
+          $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -in 'Application Error', 'Windows Error Reporting', 'Application Hang' -or $_.Message -match 'msedge' } |
+            ForEach-Object { "{0:o}  {1}  id={2}`n{3}`n" -f $_.TimeCreated, $_.ProviderName, $_.Id, ($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(500, $_.Message.Length)) }
+          if (-not $events) { $events = 'no Application Error / WER / msedge events in the last 2 hours' }
+          $events | Out-File windows-events.txt
+          Get-Content windows-events.txt
+          "--- msedge processes still running ---"
+          Get-Process msedge -ErrorAction SilentlyContinue | Select-Object Id, StartTime, ProcessName | Format-Table | Out-String
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-diagnostics
+          path: |
+            windows-events.txt
+            test-results/browser-logs
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

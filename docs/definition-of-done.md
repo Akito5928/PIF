@@ -63,7 +63,7 @@ Caveat for the whole section: PDF.js 6.2.108, not the pinned 4.10.38; PDFs from 
 | [ ] Frontend tests pass | 🟡 | 5 Vitest files written; the logic they test also exercised in Chromium; Vitest itself not run |
 | [ ] Playwright smoke tests pass | 🟡 | suite written; needs the WASM build |
 | [ ] PDF structural tests pass | 🟡 | Rust tests; plus `verify_pdfs.py --self-test` passes 17/17 🟢 |
-| [ ] GitHub Actions CI passes | 🟡 | Rust, fixtures, web, Chromium and Firefox E2E were green in the owner's runs. WebKit and Edge: root causes found and fixed (ADR 0013, 0014, 0015), awaiting the next run |
+| [ ] GitHub Actions CI passes | 🟡 | Rust, fixtures, web, Chromium and Firefox E2E were green in the owner's runs. WebKit green. Edge: 58/60 in run 47811179737 (the two real-download tests failed with TargetClosedError); cause analysed and addressed in ADR 0016, awaiting the next run |
 | [ ] GitHub Pages deployment succeeds | 🟡 | `deploy.yml` + live smoke test |
 | [ ] README and docs complete | 🟢 | README (14 items), architecture, pif-format, gif-handling, viewer, privacy, compatibility, testing, development, limitations, 11 ADRs |
 | [ ] Compatibility matrix contains only verified claims | 🟢 | measured cells carry evidence; the rest `TBD` / `Unknown` |

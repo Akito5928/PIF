@@ -19,7 +19,16 @@ export const test = base.extend<object, object>({
       const running = await launchWithDebugPort(findEdgeExecutable());
       try {
         const browser = await playwright.chromium.connectOverCDP(running.endpoint);
-        console.log(`[pif] attached to ${browser.version()} over ${running.endpoint} (remote-debugging-port transport)`);
+        const t = (): string => new Date().toISOString().slice(11, 23);
+        console.log(`[pif ${t()}] attached to ${browser.version()} over ${running.endpoint} (remote-debugging-port transport)`);
+        browser.on("disconnected", () => console.log(`[pif ${t()}] DevTools connection closed (browser exited or restarted)`));
+        // Timeline of targets: shows whether Edge opens or drops a window/tab around a download, or crashes a target.
+        const cdp = await browser.newBrowserCDPSession();
+        await cdp.send("Target.setDiscoverTargets", { discover: true });
+        const short = (u: string): string => u.slice(0, 70);
+        cdp.on("Target.targetCreated", (e) => console.log(`[pif ${t()}] target created: ${e.targetInfo.type} ${short(e.targetInfo.url)}`));
+        cdp.on("Target.targetDestroyed", (e) => console.log(`[pif ${t()}] target destroyed: ${e.targetId.slice(0, 8)}`));
+        cdp.on("Target.targetCrashed", (e) => console.log(`[pif ${t()}] TARGET CRASHED: ${e.targetId.slice(0, 8)} ${e.status} (${e.errorCode})`));
         await use(browser);
         await browser.close();
       } finally {

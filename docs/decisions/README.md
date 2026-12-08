@@ -16,3 +16,4 @@ Each file records one decision, why, and what it costs. Added whenever the speci
 * [0013-synchronous-state-transitions](0013-synchronous-state-transitions.md): Start over / file selection race
 * [0014-pin-ci-operating-systems](0014-pin-ci-operating-systems.md): why the browser jobs are pinned (WebKit install failure)
 * [0015-edge-download-crash-and-cdp-port-transport](0015-edge-download-crash-and-cdp-port-transport.md): Edge download crash and the port transport
+* [0016-edge-launch-flags-match-playwright](0016-edge-launch-flags-match-playwright.md): Edge started with Playwright's own flags; failure diagnostics
