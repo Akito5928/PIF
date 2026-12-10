@@ -16,7 +16,7 @@ export const test = base.extend<{ downloadPage: Page }, object>({
    * the installed Edge build. The default context is already available after connectOverCDP,
    * and Playwright's default acceptDownloads setting is enabled.
    */
-  downloadPage: async ({ browser, baseURL }, use) => {
+  downloadPage: async ({ browser }, use) => {
     const context = browser.contexts()[0];
     if (!context) throw new Error("The attached Edge browser did not expose its default context.");
 
