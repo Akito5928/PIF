@@ -4,31 +4,25 @@
 // connectOverCDP instead of using Playwright's launch() (which talks over --remote-debugging-pipe).
 // The Microsoft Edge job sets it: Edge 152+ crashes natively on downloads over the pipe transport
 // (docs/decisions/0015). Every other browser keeps the ordinary launch() path.
-import { test as base, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { findEdgeExecutable, launchWithDebugPort } from "./cdp-browser";
 
 export const test = base.extend<{ downloadPage: Page }, object>({
   /**
-   * A completely independent page for real-download tests.
+   * An isolated context for real-download tests, sharing the project's worker browser.
    *
-   * Important: this fixture intentionally does NOT depend on Playwright's `page` fixture. On Edge, that
-   * fixture belongs to the worker-scoped browser below. Starting another Edge here while the worker Edge is
-   * alive caused both browser processes to exit with code 1 in CI. The Edge download tests run in their own
-   * project, so they only start this one browser and never overlap a worker-scoped Edge instance.
+   * Do not launch a second Edge process here. The previous fixture started a standalone Edge while the worker
+   * browser had already been torn down; on the Windows runner that fresh process exited immediately after
+   * announcing its DevTools endpoint. Reusing the worker browser avoids a second native Edge startup entirely,
+   * while a separate context still enables acceptDownloads without changing the ordinary page fixture.
+   *
+   * The Edge projects are serialized (workers: 1 in playwright.config.ts), so this context cannot overlap
+   * another project's worker browser.
    */
-  downloadPage: async ({ playwright, browserName, headless, channel, launchOptions, baseURL }, use, testInfo) => {
-    let browser: Browser | undefined;
+  downloadPage: async ({ browser, baseURL }, use, testInfo) => {
     let context: BrowserContext | undefined;
-    let running: Awaited<ReturnType<typeof launchWithDebugPort>> | undefined;
 
     try {
-      if (process.env.PIF_BROWSER_TRANSPORT === "port") {
-        running = await launchWithDebugPort(findEdgeExecutable());
-        browser = await playwright.chromium.connectOverCDP(running.endpoint);
-      } else {
-        browser = await playwright[browserName].launch({ ...launchOptions, headless, channel });
-      }
-
       const u = testInfo.project.use;
       context = await browser.newContext({
         acceptDownloads: true,
@@ -39,14 +33,9 @@ export const test = base.extend<{ downloadPage: Page }, object>({
       const isolated = await context.newPage();
       await use(isolated);
     } finally {
-      // Always release the isolated context and browser, including when the test body fails or Edge disconnects.
       if (context) {
         await context.close().catch((error: unknown) => console.log("[pif] could not close download context:", error));
       }
-      if (browser) {
-        await browser.close().catch((error: unknown) => console.log("[pif] could not close download browser:", error));
-      }
-      if (running) await running.stop();
     }
   },
 
