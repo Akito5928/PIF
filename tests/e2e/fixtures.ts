@@ -1,6 +1,6 @@
 // Every spec imports `test` and `expect` from here instead of "@playwright/test".
 //
-// PIF_BROWSER_TRANSPORT=port starts the browser ourselves with --remote-debugging-port and attaches with
+// PIF_BROWSER_TRANSPORT=port starts Chromium-family browsers ourselves with --remote-debugging-port and attaches with
 // connectOverCDP instead of using Playwright's launch() (which talks over --remote-debugging-pipe).
 // The Microsoft Edge job sets it: Edge 152+ crashes natively on downloads over the pipe transport
 // (docs/decisions/0015). Every other browser keeps the ordinary launch() path.
@@ -9,26 +9,25 @@ import { findEdgeExecutable, launchWithDebugPort } from "./cdp-browser";
 
 export const test = base.extend<{ downloadPage: Page }, object>({
   /**
-   * A page for tests whose subject is a real browser download. Over the port transport it gets its OWN Edge instance:
-   * Edge 152+ is documented to crash on downloads after the first one in a browser (microsoft/playwright#42506), so each
-   * real-download test starts from a fresh browser instead of depending on how many downloads ran before it.
-   * With every other browser (and on the default transport) it is simply the ordinary `page`.
+   * A completely independent page for real-download tests.
+   *
+   * Important: this fixture intentionally does NOT depend on Playwright's `page` fixture. On Edge, that
+   * fixture belongs to the worker-scoped browser below. Starting another Edge here while the worker Edge is
+   * alive caused both browser processes to exit with code 1 in CI. The Edge download tests run in their own
+   * project, so they only start this one browser and never overlap a worker-scoped Edge instance.
    */
-  downloadPage: async ({ page, playwright, baseURL }, use, testInfo) => {
-    if (process.env.PIF_BROWSER_TRANSPORT !== "port") {
-      await use(page);
-      return;
-    }
-
-    const running = await launchWithDebugPort(findEdgeExecutable());
+  downloadPage: async ({ playwright, browserName, headless, channel, launchOptions, baseURL }, use, testInfo) => {
     let browser: Browser | undefined;
     let context: BrowserContext | undefined;
+    let running: Awaited<ReturnType<typeof launchWithDebugPort>> | undefined;
 
     try {
-      browser = await playwright.chromium.connectOverCDP(running.endpoint);
-      browser.on("disconnected", () => {
-        console.log("[pif] isolated download browser disconnected");
-      });
+      if (process.env.PIF_BROWSER_TRANSPORT === "port") {
+        running = await launchWithDebugPort(findEdgeExecutable());
+        browser = await playwright.chromium.connectOverCDP(running.endpoint);
+      } else {
+        browser = await playwright[browserName].launch({ ...launchOptions, headless, channel });
+      }
 
       const u = testInfo.project.use;
       context = await browser.newContext({
@@ -37,22 +36,17 @@ export const test = base.extend<{ downloadPage: Page }, object>({
         userAgent: u.userAgent,
         viewport: u.viewport ?? undefined,
       });
-
-      // Do not call context.tracing.start() here. Playwright's test runner already owns tracing
-      // for this test, and starting a second trace on a CDP context can throw
-      // "Tracing has been already started" before the download test body even runs.
       const isolated = await context.newPage();
       await use(isolated);
     } finally {
-      // Always release the isolated context and Edge process, including when the test body fails
-      // or the DevTools connection disappears. Diagnostics must not hide the original test error.
+      // Always release the isolated context and browser, including when the test body fails or Edge disconnects.
       if (context) {
-        await context.close().catch((error: unknown) => console.log("[pif] could not close isolated context:", error));
+        await context.close().catch((error: unknown) => console.log("[pif] could not close download context:", error));
       }
       if (browser) {
-        await browser.close().catch((error: unknown) => console.log("[pif] could not close isolated browser:", error));
+        await browser.close().catch((error: unknown) => console.log("[pif] could not close download browser:", error));
       }
-      await running.stop();
+      if (running) await running.stop();
     }
   },
 
