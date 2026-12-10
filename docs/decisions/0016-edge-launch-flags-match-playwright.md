@@ -1,6 +1,6 @@
 # ADR 0016: Start Edge with Playwright's own flags (only the transport differs)
 
-Status: accepted. Supersedes the "launch" part of ADR 0015; the transport decision of 0015 stays.
+Status: accepted, but its explanation (an Edge relaunch) was disproved by the next run's logs; see [ADR 0017](0017-edge-enable-automation-and-download-isolation.md), which also found the flag this one missed (`--enable-automation`). Supersedes the "launch" part of ADR 0015; the transport decision of 0015 stays.
 
 **Symptom (CI run 47811179737, Edge 158.0.4370.45, Windows Server 2025, Playwright 1.49.1).** After ADR 0015, 58 of 60 tests passed. The two tests that perform a real
 browser download failed with `TargetClosedError: Target page, context or browser has been closed`, including on retry (so in a fresh browser, on its first download).

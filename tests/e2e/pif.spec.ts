@@ -88,7 +88,7 @@ test.describe("first screen and input", () => {
 });
 
 test.describe("conversion", () => {
-  test("converts, reports the result and downloads a valid multi-page PDF", async ({ page }) => {
+  test("converts, reports the result and downloads a valid multi-page PDF", async ({ downloadPage: page }) => {
     await page.goto("/");
     await chooseGif(page, "variable-duration");
     await convert(page);
@@ -106,7 +106,7 @@ test.describe("conversion", () => {
     expect(text).not.toMatch(/[A-Za-z]:\\|\/home\/|\/mnt\//);
   });
 
-  test("the downloaded file has a sensible name", async ({ page }) => {
+  test("the downloaded file has a sensible name", async ({ downloadPage: page }) => {
     await page.goto("/");
     await chooseGif(page, "simple-two-frame");
     await convert(page);

@@ -71,6 +71,10 @@ export const PLAYWRIGHT_CHROMIUM_ARGS = [
   "--force-color-profile=srgb",
   "--metrics-recording-only",
   "--no-first-run",
+  // Playwright <= 1.59 (including the pinned 1.49.1) always passed this flag; 1.60 removed it. Without it Edge on Windows
+  // closes pages/the browser unexpectedly (microsoft/playwright#42379: "adding --enable-automation fixes regression"). Our run
+  // 48164328766 without it: Edge exited by itself (code 1) or died (0xC0000005) right after the first download click.
+  "--enable-automation",
   "--password-store=basic",
   "--use-mock-keychain",
   "--no-service-autorun",
@@ -142,19 +146,26 @@ export async function launchWithDebugPort(executable: string, extraArgs: string[
   });
   console.log(`[pif ${stamp()}] started ${path.basename(executable)} pid ${proc.pid} with ${args.length} flags`);
 
+  // The port is read from the line Chromium prints on stderr ("DevTools listening on ws://127.0.0.1:PORT/..."), which is what
+  // Playwright's own launcher does. DevToolsActivePort is only a fallback: Edge on Windows keeps that file open while writing it,
+  // so reading it directly failed with EBUSY (run 48164328766) and aborted the retries.
   const portFile = path.join(userDataDir, "DevToolsActivePort");
   const deadline = Date.now() + timeoutMs;
   let port = 0;
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !port) {
     if (exited) break;
-    if (fs.existsSync(portFile)) {
-      const first = fs.readFileSync(portFile, "utf8").split(/\r?\n/)[0] ?? "";
-      if (/^\d+$/.test(first)) {
-        port = Number(first);
-        break;
-      }
+    const m = /DevTools listening on ws:\/\/[^:\s]+:(\d+)\//.exec(stderr);
+    if (m) {
+      port = Number(m[1]);
+      break;
     }
-    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const first = fs.readFileSync(portFile, "utf8").split(/\r?\n/)[0] ?? "";
+      if (/^\d+$/.test(first)) port = Number(first);
+    } catch {
+      /* not there yet, or locked while Edge writes it: try again */
+    }
+    if (!port) await new Promise((r) => setTimeout(r, 100));
   }
   const cleanup = async (): Promise<void> => {
     try {
