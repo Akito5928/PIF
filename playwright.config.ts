@@ -12,8 +12,23 @@ const all = {
 const projects = wanted
   .filter((n): n is keyof typeof all => n in all)
   .map((n) => all[n]);
+
 if (process.env.PIF_E2E_EDGE === "1") {
-  projects.push({ name: "edge", use: { ...devices["Desktop Edge"], channel: "msedge" } } as never);
+  // Keep ordinary Edge coverage on the worker-scoped browser, but run real-download tests in a separate
+  // project. Those tests use only the standalone downloadPage fixture, so no second worker Edge is started
+  // alongside the browser that is exercising the download.
+  const downloadTests =
+    /converts, reports the result and downloads a valid multi-page PDF|the downloaded file has a sensible name/;
+  projects.push({
+    name: "edge",
+    use: { ...devices["Desktop Edge"], channel: "msedge" },
+    grepInvert: downloadTests,
+  } as never);
+  projects.push({
+    name: "edge-downloads",
+    use: { ...devices["Desktop Edge"], channel: "msedge" },
+    grep: downloadTests,
+  } as never);
 }
 
 export default defineConfig({
