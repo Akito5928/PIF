@@ -4,38 +4,27 @@
 // connectOverCDP instead of using Playwright's launch() (which talks over --remote-debugging-pipe).
 // The Microsoft Edge job sets it: Edge 152+ crashes natively on downloads over the pipe transport
 // (docs/decisions/0015). Every other browser keeps the ordinary launch() path.
-import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { findEdgeExecutable, launchWithDebugPort } from "./cdp-browser";
 
 export const test = base.extend<{ downloadPage: Page }, object>({
   /**
-   * An isolated context for real-download tests, sharing the project's worker browser.
+   * Use the browser's default CDP context for downloads.
    *
-   * Do not launch a second Edge process here. The previous fixture started a standalone Edge while the worker
-   * browser had already been torn down; on the Windows runner that fresh process exited immediately after
-   * announcing its DevTools endpoint. Reusing the worker browser avoids a second native Edge startup entirely,
-   * while a separate context still enables acceptDownloads without changing the ordinary page fixture.
-   *
-   * The Edge projects are serialized (workers: 1 in playwright.config.ts), so this context cannot overlap
-   * another project's worker browser.
+   * Creating an off-the-record context with browser.newContext() makes Playwright send
+   * Browser.setDownloadBehavior for a CDP-created context. That path is unstable with
+   * the installed Edge build. The default context is already available after connectOverCDP,
+   * and Playwright's default acceptDownloads setting is enabled.
    */
-  downloadPage: async ({ browser, baseURL }, use, testInfo) => {
-    let context: BrowserContext | undefined;
+  downloadPage: async ({ browser, baseURL }, use) => {
+    const context = browser.contexts()[0];
+    if (!context) throw new Error("The attached Edge browser did not expose its default context.");
 
+    const page = await context.newPage();
     try {
-      const u = testInfo.project.use;
-      context = await browser.newContext({
-        acceptDownloads: true,
-        baseURL,
-        userAgent: u.userAgent,
-        viewport: u.viewport ?? undefined,
-      });
-      const isolated = await context.newPage();
-      await use(isolated);
+      await use(page);
     } finally {
-      if (context) {
-        await context.close().catch((error: unknown) => console.log("[pif] could not close download context:", error));
-      }
+      await page.close().catch((error: unknown) => console.log("[pif] could not close download page:", error));
     }
   },
 
