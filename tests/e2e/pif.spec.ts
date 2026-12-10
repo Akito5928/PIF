@@ -88,8 +88,8 @@ test.describe("first screen and input", () => {
 });
 
 test.describe("conversion", () => {
-  test("converts, reports the result and downloads a valid multi-page PDF", async ({ downloadPage: page }) => {
-    await page.goto("/");
+  test("converts, reports the result and downloads a valid multi-page PDF", async ({ downloadPage: page, baseURL }) => {
+    await page.goto(new URL("/", baseURL).toString());
     await chooseGif(page, "variable-duration");
     await convert(page);
     await expect(page.getByTestId("out-pages")).toHaveText("4");
@@ -106,8 +106,8 @@ test.describe("conversion", () => {
     expect(text).not.toMatch(/[A-Za-z]:\\|\/home\/|\/mnt\//);
   });
 
-  test("the downloaded file has a sensible name", async ({ downloadPage: page }) => {
-    await page.goto("/");
+  test("the downloaded file has a sensible name", async ({ downloadPage: page, baseURL }) => {
+    await page.goto(new URL("/", baseURL).toString());
     await chooseGif(page, "simple-two-frame");
     await convert(page);
     const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-button").click()]);
