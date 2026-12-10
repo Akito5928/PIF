@@ -9,22 +9,32 @@ import { findEdgeExecutable, launchWithDebugPort } from "./cdp-browser";
 
 export const test = base.extend<{ downloadPage: Page }, object>({
   /**
-   * Use the browser's default CDP context for downloads.
-   *
-   * Creating an off-the-record context with browser.newContext() makes Playwright send
-   * Browser.setDownloadBehavior for a CDP-created context. That path is unstable with
-   * the installed Edge build. The default context is already available after connectOverCDP,
-   * and Playwright's default acceptDownloads setting is enabled.
+   * Edge's CDP transport must use its existing default context for downloads.
+   * Playwright-launched browsers use a dedicated acceptDownloads context as usual.
    */
-  downloadPage: async ({ browser }, use) => {
-    const context = browser.contexts()[0];
+  downloadPage: async ({ browser, baseURL }, use, testInfo) => {
+    const isEdgeCdp = process.env.PIF_BROWSER_TRANSPORT === "port";
+    const u = testInfo.project.use;
+    const context = isEdgeCdp
+      ? browser.contexts()[0]
+      : await browser.newContext({
+          acceptDownloads: true,
+          baseURL,
+          userAgent: u.userAgent,
+          viewport: u.viewport ?? undefined,
+        });
+
     if (!context) throw new Error("The attached Edge browser did not expose its default context.");
 
     const page = await context.newPage();
     try {
       await use(page);
     } finally {
-      await page.close().catch((error: unknown) => console.log("[pif] could not close download page:", error));
+      if (isEdgeCdp) {
+        await page.close().catch((error: unknown) => console.log("[pif] could not close download page:", error));
+      } else {
+        await context.close().catch((error: unknown) => console.log("[pif] could not close download context:", error));
+      }
     }
   },
 
