@@ -15,8 +15,7 @@ const projects = wanted
 
 if (process.env.PIF_E2E_EDGE === "1") {
   // Keep ordinary Edge coverage on the worker-scoped browser, but run real-download tests in a separate
-  // project. Those tests use only the standalone downloadPage fixture, so no second worker Edge is started
-  // alongside the browser that is exercising the download.
+  // project. Those tests use only the standalone downloadPage fixture.
   const downloadTests =
     /converts, reports the result and downloads a valid multi-page PDF|the downloaded file has a sensible name/;
   projects.push({
@@ -39,6 +38,10 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: "http://localhost:4173", trace: "retain-on-failure" },
+  // Playwright schedules projects concurrently by default. The Edge job has two projects and must
+  // never launch their worker browsers at the same time (the Windows runner has shown both Edge
+  // processes exiting when that happens). Keep the normal multi-worker behaviour for other browsers.
+  workers: process.env.PIF_E2E_EDGE === "1" ? 1 : undefined,
   projects,
   webServer: {
     command: "npm run preview",
