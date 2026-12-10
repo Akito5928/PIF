@@ -4,7 +4,7 @@
 // connectOverCDP instead of using Playwright's launch() (which talks over --remote-debugging-pipe).
 // The Microsoft Edge job sets it: Edge 152+ crashes natively on downloads over the pipe transport
 // (docs/decisions/0015). Every other browser keeps the ordinary launch() path.
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { findEdgeExecutable, launchWithDebugPort } from "./cdp-browser";
 
 export const test = base.extend<{ downloadPage: Page }, object>({
@@ -19,23 +19,39 @@ export const test = base.extend<{ downloadPage: Page }, object>({
       await use(page);
       return;
     }
+
     const running = await launchWithDebugPort(findEdgeExecutable());
+    let browser: Browser | undefined;
+    let context: BrowserContext | undefined;
+
     try {
-      const browser = await playwright.chromium.connectOverCDP(running.endpoint);
+      browser = await playwright.chromium.connectOverCDP(running.endpoint);
+      browser.on("disconnected", () => {
+        console.log("[pif] isolated download browser disconnected");
+      });
+
       const u = testInfo.project.use;
-      const context = await browser.newContext({
+      context = await browser.newContext({
         acceptDownloads: true,
         baseURL,
         userAgent: u.userAgent,
         viewport: u.viewport ?? undefined,
       });
-      await context.tracing.start({ screenshots: true, snapshots: true });
+
+      // Do not call context.tracing.start() here. Playwright's test runner already owns tracing
+      // for this test, and starting a second trace on a CDP context can throw
+      // "Tracing has been already started" before the download test body even runs.
       const isolated = await context.newPage();
       await use(isolated);
-      const failed = testInfo.status !== testInfo.expectedStatus;
-      await context.tracing.stop(failed ? { path: testInfo.outputPath("isolated-browser-trace.zip") } : undefined).catch(() => undefined);
-      await browser.close().catch(() => undefined);
     } finally {
+      // Always release the isolated context and Edge process, including when the test body fails
+      // or the DevTools connection disappears. Diagnostics must not hide the original test error.
+      if (context) {
+        await context.close().catch((error: unknown) => console.log("[pif] could not close isolated context:", error));
+      }
+      if (browser) {
+        await browser.close().catch((error: unknown) => console.log("[pif] could not close isolated browser:", error));
+      }
       await running.stop();
     }
   },
@@ -48,12 +64,14 @@ export const test = base.extend<{ downloadPage: Page }, object>({
         await browser.close();
         return;
       }
+
       const running = await launchWithDebugPort(findEdgeExecutable());
       try {
         const browser = await playwright.chromium.connectOverCDP(running.endpoint);
         const t = (): string => new Date().toISOString().slice(11, 23);
         console.log(`[pif ${t()}] attached to ${browser.version()} over ${running.endpoint} (remote-debugging-port transport)`);
         browser.on("disconnected", () => console.log(`[pif ${t()}] DevTools connection closed (browser exited or restarted)`));
+
         // Timeline of targets: shows whether Edge opens or drops a window/tab around a download, or crashes a target.
         const cdp = await browser.newBrowserCDPSession();
         await cdp.send("Target.setDiscoverTargets", { discover: true });
