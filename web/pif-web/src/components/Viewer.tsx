@@ -164,6 +164,7 @@ export function Viewer({ session }: Props): JSX.Element {
     c.seekElapsed(elapsed);
   };
   const onKey = (e: ReactKeyboardEvent): void => {
+    if ((e.target instanceof HTMLElement && e.target.closest("button, select, input, textarea")) || e.defaultPrevented) return;
     if (e.key === " " || e.key.toLowerCase() === "k") {
       e.preventDefault();
       toggle();
@@ -191,11 +192,11 @@ export function Viewer({ session }: Props): JSX.Element {
         </label>
       </div>
       {view === "playback" ? (
-        <div className="playback">
+        <div className="playback" onKeyDown={onKey}>
           {playMode === "scroll" ? (
             <ScrollView doc={session.doc} timeline={timeline} elapsed={elapsed} playing={playing} background={bg} onManualScroll={manualScroll} />
           ) : (
-            <div className={`stage-wrap bg-${bg}`} ref={stageWrapRef} tabIndex={0} onKeyDown={onKey} aria-label="Animation. Space plays or pauses, arrow keys step through frames.">
+            <div className={`stage-wrap bg-${bg}`} ref={stageWrapRef} tabIndex={0} aria-label="Animation. Space plays or pauses, arrow keys step through frames.">
               <div className="stage-sheet">
                 <div className={`stage${upscaled ? " is-upscaled" : ""}`} ref={hostRef} style={{ aspectRatio: `${session.pageWidthPt} / ${session.pageHeightPt}` }} data-testid="stage" />
                 <span className="crop crop-tl" /><span className="crop crop-tr" /><span className="crop crop-bl" /><span className="crop crop-br" />
