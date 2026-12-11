@@ -93,7 +93,7 @@ export function ScrollView({ doc, timeline, elapsed, playing, background, onManu
     return () => ro.disconnect();
   }, []);
 
-  const pageWidths = useMemo(() => sizes.map(s => Math.max(1, Math.min(viewport.width - 36, 900))), [sizes, viewport.width]);
+  const pageWidths = useMemo(() => sizes.map(() => Math.max(1, Math.min(viewport.width - 36, 900))), [sizes, viewport.width]);
   const heights = useMemo(() => sizes.map((s, i) => pageWidths[i]! * s.height / s.width), [sizes, pageWidths]);
   const offsets = useMemo(() => {
     const out: number[] = [];
