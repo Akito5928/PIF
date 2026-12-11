@@ -104,19 +104,20 @@ export function ScrollView({ doc, timeline, elapsed, playing, background, onManu
   const totalHeight = heights.length ? offsets[offsets.length - 1]! + heights[heights.length - 1]! + 18 : 0;
 
   useEffect(() => {
-    if (!ready || !playing || manualRef.current || !scrollerRef.current) return;
+    if (!ready || manualRef.current || !scrollerRef.current) return;
     const t = timeline.total > 0 ? ((elapsed % timeline.total) + timeline.total) % timeline.total : 0;
     const frame = frameAt(timeline, t);
     const duration = timeline.durations[frame] || 1;
     const fraction = Math.min(1, Math.max(0, (t - timeline.starts[frame]!) / duration));
-    const nextOffset = offsets[Math.min(frame + 1, offsets.length - 1)] ?? offsets[frame]!;
     const currentOffset = offsets[frame]!;
-    const target = currentOffset + (nextOffset - currentOffset) * fraction;
+    const nextOffset = frame + 1 < offsets.length ? offsets[frame + 1]! : currentOffset + heights[frame]!;
+    const maxScroll = Math.max(0, totalHeight - viewport.height);
+    const target = Math.min(maxScroll, Math.max(0, currentOffset + (nextOffset - currentOffset) * fraction));
     expectedScrollTopRef.current = target;
     scrollerRef.current.scrollTop = target;
     setViewport(v => ({ ...v, scrollTop: target }));
     lastElapsedRef.current = elapsed;
-  }, [elapsed, playing, ready, timeline, offsets]);
+  }, [elapsed, playing, ready, timeline, offsets, heights, totalHeight, viewport.height]);
 
   const pauseForManual = (): void => {
     if (playing && !manualRef.current) {
