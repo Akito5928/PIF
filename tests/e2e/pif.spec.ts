@@ -269,7 +269,8 @@ test.describe("viewer", () => {
     await expect(page.getByTestId("pages-view")).toBeVisible();
     await expect(page.getByTestId("page-item")).toHaveCount(4);
     await page.locator('[data-page="3"]').click();
-    await expect(page.getByTestId("stage")).toBeVisible();
+    await expect(page.getByTestId("scroll-document")).toBeVisible();
+    await expect(page.getByTestId("frame-counter")).toContainText("Frame 3 / 4");
     expect(await frameNumber(page)).toBe(3);
   });
 
@@ -285,7 +286,7 @@ test.describe("viewer", () => {
 
   test("the preview background for transparent areas can be changed", async ({ page }) => {
     await page.getByTestId("preview-bg").selectOption("black");
-    await expect(page.locator(".stage-wrap")).toHaveClass(/bg-black/);
+    await expect(page.getByTestId("scroll-document")).toHaveClass(/bg-black/);
   });
 });
 
