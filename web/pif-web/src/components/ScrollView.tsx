@@ -160,7 +160,7 @@ export function ScrollView({ doc, timeline, elapsed, playing, background, onManu
 
   return (
     <div className={`scroll-view bg-${background}`} data-testid="scroll-view">
-      <div className="scroll-document" ref={scrollerRef} onScroll={onScroll} onWheel={pauseForManual} onTouchStart={pauseForManual} tabIndex={0} aria-label="PDF document, continuous vertical scrolling" data-testid="scroll-document">
+      <div className={`scroll-document bg-${background}`} ref={scrollerRef} onScroll={onScroll} onWheel={pauseForManual} onTouchStart={pauseForManual} tabIndex={0} aria-label="PDF document, continuous vertical scrolling" data-testid="scroll-document">
         {!ready ? <p className="scroll-loading" role="status">Preparing PDF pages…</p> : (
           <div className="scroll-document-spacer" style={{ height: totalHeight }}>
             {visible.map(i => (
