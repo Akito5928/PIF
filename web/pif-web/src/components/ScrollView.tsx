@@ -150,7 +150,8 @@ export function ScrollView({ doc, timeline, elapsed, playing, background, onManu
     onManualScroll(elapsedAt);
   };
 
-  const first = Math.max(0, offsets.findIndex((y, i) => y + heights[i]! >= viewport.scrollTop) - OVERSCAN);
+  const found = offsets.findIndex((y, i) => y + heights[i]! >= viewport.scrollTop);
+  const first = Math.max(0, (found < 0 ? offsets.length - 1 : found) - OVERSCAN);
   let end = first;
   while (end < offsets.length && offsets[end]! <= viewport.scrollTop + viewport.height + heights[end]!) end += 1;
   end = Math.min(offsets.length, end + OVERSCAN);
