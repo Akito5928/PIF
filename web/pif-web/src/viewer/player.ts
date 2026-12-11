@@ -172,6 +172,14 @@ export class PlaybackController {
     if (this.playing) this.schedule();
   }
 
+  /** Seeks to an absolute timeline position without changing the play/pause state. */
+  seekElapsed(elapsed: number): void {
+    const max = this.tl.total * (Number.isFinite(this.plays()) ? this.plays() : 1);
+    this.base = Math.max(0, Math.min(Number.isFinite(max) ? max : this.tl.total, elapsed));
+    this.anchor = this.env.now();
+    this.emit();
+  }
+
   /** Re-emits the current state (used after resize / asset loads). */
   refresh(): void {
     this.emit();

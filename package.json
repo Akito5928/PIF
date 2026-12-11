@@ -1,6 +1,6 @@
 {
   "name": "pif-web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "PIF Web: turn an animated GIF into a regular multi-page PDF, entirely in the browser.",

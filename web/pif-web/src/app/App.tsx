@@ -335,7 +335,7 @@ export function App(): JSX.Element {
       </main>
 
       <footer className="foot">
-        <span>PIF Web 1.0</span>
+        <span>PIF Web 1.1</span>
         <span>Runs locally. No account, no upload, no analytics.</span>
       </footer>
     </>

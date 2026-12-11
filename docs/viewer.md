@@ -1,59 +1,65 @@
 # PIF Viewer
 
-The Viewer is part of the conversion screen (no separate app). It renders the finished PDF with the bundled PDF.js
-and plays it; it also opens any existing PDF through *Open an existing PDF in the Viewer*.
+The Viewer is part of the conversion screen. It renders the actual PDF through the bundled PDF.js integration and also opens existing PDFs through *Open an existing PDF in the Viewer*.
 
 ## Modes
 
-**Playback** shows one stage with a progress bar and the controls: Play / Pause, Previous, Next, Restart, Fullscreen,
-Speed (0.25x, 0.5x, 1x, 1.5x, 2x), Loop (*Follow source*, *Loop forever*, *Play once*), the Instant / Flipbook switch,
-the effect, the effect length (50 to 500 ms) and the preview background for transparent areas (checkerboard, white, black).
-The frame counter shows `Frame n / total` and the frame's duration. Keys: Space or K toggle, arrows step.
+### Playback — Scroll (default)
 
-**Pages** lists every page, virtualised: only visible rows (plus two of overscan) exist in the DOM and only their
-bitmaps are kept. Selecting a page opens it in Playback, paused on that page. No effect is ever applied in Pages.
+Scroll displays the real PDF pages as one continuous vertical document. It does not substitute frame images or apply decorative page-turn transitions.
+
+- Pages are rendered by PDF.js with their own intrinsic dimensions.
+- The viewer virtualizes the document: visible and nearby pages are rendered; distant pages are not kept in the DOM.
+- Automatic playback moves through each page interval according to the source GIF's frame duration.
+- Variable frame durations therefore produce variable scroll progression.
+- Manual wheel, touch, keyboard or scrollbar scrolling pauses automatic playback.
+- Pressing Play resumes from the manually selected document position.
+- The final page follows the selected Loop rule.
+
+### Playback — Instant
+
+Instant remains available as an alternative. It shows one PDF page at a time and switches according to the source frame timing.
+
+### Pages
+
+Pages is a static, virtualized page list. Only visible rows (plus overscan) exist in the DOM and only their bitmaps are retained. Selecting a page opens Playback at that page. Switching to Pages pauses playback.
+
+## Controls
+
+- Play / Pause
+- Previous / Next
+- Restart
+- Fullscreen
+- Speed: 0.25x, 0.5x, 1x, 1.5x, 2x
+- Loop: Follow source, Loop forever, Play once
+- Transparent areas background: checkerboard, white, black
+
+Keyboard: Space or K toggles playback; arrows step. Keyboard shortcuts are active when the Playback area has focus and do not intercept form controls.
 
 ## Scheduler
 
-Time is a single absolute timeline (the cumulative source durations). `PlaybackController` keeps an anchor
-`(timeline time, clock time)` and computes the position from `performance.now()` on each `requestAnimationFrame`:
+Time is a single absolute timeline (the cumulative source durations). `PlaybackController` keeps an anchor (timeline time, clock time) and computes the position from `performance.now()` on each `requestAnimationFrame`:
 
-* the frame is looked up by binary search, so dropped frames are **skipped, not delayed**;
-* pausing freezes the timeline; paused time is never added;
-* speed changes re-anchor, so the frame does not jump;
-* after a hidden tab the first tick lands on the correct frame of the correct loop;
-* Loop = *Follow source* uses the XMP loop model (finite loops end on the last frame), *forever* and *once* override it;
-* only one animation-frame request exists at a time and none while paused.
+- The frame is looked up by binary search, so dropped frames are skipped rather than delayed.
+- Pausing freezes the timeline; paused time is never added.
+- Speed changes re-anchor, so the frame does not jump.
+- After a hidden tab, the first tick lands on the correct frame of the correct loop.
+- Follow source uses the XMP loop model; Loop forever and Play once override it.
+- Only one animation-frame request exists at a time and none while paused.
+- Scroll maps the current frame and within-frame fraction to a vertical document offset. Instant uses the same timeline to choose the visible page.
 
-## Effects
+## Manual scroll synchronization
 
-All four are applied in the Viewer by moving two already-rendered bitmaps (outgoing on top, incoming below). The PDF is untouched.
+A user-generated scroll pauses the controller and maps the resulting document offset back to a timeline position. Pressing Play starts from that position. Playback-generated scroll offsets are tracked separately so they do not trigger a manual pause.
 
-| Effect | What happens |
-|---|---|
-| Flip | the outgoing frame is hinged at its top edge and flips up/away like a notepad page (≤ 100°, slight darkening) |
-| Fade | the outgoing frame fades out over an opaque incoming frame, so no flash |
-| Slide | the incoming frame slides in from the right while the old one leaves to the left, clipped to the stage |
-| Page Flip | the outgoing frame turns around its left edge like a book page (≤ 110°) with a travelling shadow |
+## Reduced motion
 
-Timeline rule: `effective length = min(chosen length, duration of the frame that is appearing)`. A 150 ms effect on a 40 ms frame lasts 40 ms.
-If the outgoing bitmap is not ready the effect is skipped for that change. With a stage narrower than 240 px, Flip and Page Flip become a cross fade.
+When `prefers-reduced-motion: reduce` is active, the initial mode is Instant and the Viewer explains that automatic scrolling was reduced. The user may explicitly select Scroll. All controls remain keyboard accessible and focus outlines remain visible.
 
-## Performance and accessibility
+## Rendering and memory
 
-* `prefers-reduced-motion: reduce` starts in Instant and shows *"Flipbook effects were reduced because of performance or accessibility settings."* Choosing Flipbook explicitly is honoured.
-* If ten effect frames in a row take longer than 50 ms, the Viewer switches to Instant for the session and shows the same notice.
-* While paused, Previous / Next in Flipbook mode run a single short effect.
-* Controls are real buttons and selects with labels; the stage is focusable; focus outlines are visible.
-
-## Memory
-
-A `FrameStore` renders pages at the needed pixel width (screen width × device pixel ratio, never above the page's native size
-and never above 1920 px) into `ImageBitmap`s. It keeps the current page, 4 ahead and 2 behind (wrapping around loops),
-cancels render tasks that left the window, closes evicted bitmaps and renders at most two pages at a time.
-Small GIFs scaled up on screen are drawn with `image-rendering: pixelated`.
+Scroll reads each page's intrinsic dimensions and uses a bounded render window around the viewport. PDF.js render tasks are cancelled when pages leave that window, and page resources are cleaned up. Device pixel ratio is capped to avoid unnecessary canvas memory. The existing Instant and Pages paths retain their bounded bitmap cache.
 
 ## Metadata trust
 
-See [`pif-format.md`](pif-format.md#validation). Missing metadata, invalid metadata and a frame count that differs from the page
-count all produce a visible notice and 100 ms ordinary-PDF timing; the Viewer never throws on them.
+See [pif-format.md](pif-format.md#validation). Missing metadata, invalid metadata and a frame count that differs from the page count produce a visible notice and 100 ms ordinary-PDF timing; the Viewer never assumes that an external PDF contains PIF metadata.
