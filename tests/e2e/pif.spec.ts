@@ -274,7 +274,7 @@ test.describe("viewer", () => {
   });
 
   test("keyboard: space toggles playback, arrows step", async ({ page }) => {
-    await page.locator(".stage-wrap").focus();
+    await page.getByTestId("scroll-document").focus();
     await page.keyboard.press("ArrowRight");
     expect(await frameNumber(page)).toBe(2);
     await page.keyboard.press("Space");
