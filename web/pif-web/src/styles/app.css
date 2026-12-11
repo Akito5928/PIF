@@ -150,6 +150,27 @@ select, input[type="color"] { min-height: 40px; padding: 4px 8px; border: 1.5px 
 .segmented button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .notices { margin: 0; padding: 10px 16px 10px 32px; background: var(--warn-bg); border-left: 6px solid #8a6d00; }
 
+/* ---- continuous PDF scroll playback */
+.scroll-view { width: 100%; }
+.scroll-document {
+  height: min(72vh, 760px);
+  min-height: 360px;
+  overflow: auto;
+  position: relative;
+  border: 1px solid var(--rule);
+  background: #eef1f4;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.scroll-document.bg-checker { background: repeating-conic-gradient(#d4dae0 0% 25%, #f4f6f8 0% 50%) 50% / 16px 16px; }
+.scroll-document.bg-white { background: #fff; }
+.scroll-document.bg-black { background: #000; }
+.scroll-document-spacer { position: relative; width: 100%; }
+.scroll-page { display: block; overflow: hidden; background: #fff; box-shadow: 2px 2px 0 #fff, 3px 3px 0 var(--rule); }
+.scroll-page-canvas { display: block; }
+.scroll-loading { padding: 24px; text-align: center; color: var(--ink-soft); }
+.scroll-folio { display: flex; justify-content: space-between; gap: 12px; font: italic 1rem var(--serif); font-variant-numeric: tabular-nums; }
+.scroll-folio span { color: var(--ink-soft); }
 /* ---- pages view */
 .pages-scroller { height: 560px; max-height: 70vh; overflow: auto; border: 1px solid var(--rule); background: #eef1f4; }
 .page-item { display: grid; gap: 6px; left: 12px; padding: 10px 12px; background: var(--sheet); border: 1px solid var(--rule); cursor: pointer; text-align: left; justify-items: start; align-content: start; }
