@@ -39,6 +39,7 @@ export function Viewer({ session }: Props): JSX.Element {
 
   const hostRef = useRef<HTMLDivElement>(null);
   const stageWrapRef = useRef<HTMLDivElement>(null);
+  const viewerRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const storeRef = useRef<FrameStore | null>(null);
   const rendererRef = useRef<StageRenderer | null>(null);
@@ -149,7 +150,7 @@ export function Viewer({ session }: Props): JSX.Element {
   const toggle = (): void => controllerRef.current?.toggle();
   const restart = (): void => controllerRef.current?.restart();
   const fullscreen = (): void => {
-    const el = stageWrapRef.current;
+    const el = stageWrapRef.current ?? viewerRef.current;
     if (el && document.fullscreenEnabled) void el.requestFullscreen?.();
   };
   const selectPage = (index: number): void => {
@@ -177,7 +178,7 @@ export function Viewer({ session }: Props): JSX.Element {
   const pct = Math.round(((timeline.starts[frame]! + (lastSnap.current?.offsetInFrame ?? 0)) / timeline.total) * 100);
 
   return (
-    <section className="viewer" aria-label="PIF Viewer" data-testid="viewer">
+    <section ref={viewerRef} className="viewer" aria-label="PIF Viewer" data-testid="viewer">
       <div className="tabs" role="tablist" aria-label="View mode">
         <button role="tab" type="button" aria-selected={view === "playback"} className="tab" onClick={() => setView("playback")} data-testid="tab-playback">Playback</button>
         <button role="tab" type="button" aria-selected={view === "pages"} className="tab" onClick={() => setView("pages")} data-testid="tab-pages">Pages</button>
