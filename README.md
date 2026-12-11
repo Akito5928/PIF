@@ -1,7 +1,7 @@
 # PIF
 
 **Turn a GIF into a PDF that plays.**  
-PIF converts an animated GIF into a regular multi-page PDF: **one frame is one page**. A built-in viewer plays those pages back with the original timing, and can add flipbook effects on top. Everything happens in your browser.
+PIF converts an animated GIF into a regular multi-page PDF: **one frame is one page**. The built-in viewer plays the actual PDF pages with the original timing, either by continuous vertical scrolling or instant page changes. Everything happens in your browser.
 
 > **Status of this repository (read first).** The code is complete for the specified scope, but it was written in an
 > environment without a Rust toolchain or network access. The Rust crates have therefore **not been compiled or run
@@ -20,8 +20,8 @@ Web demo: `https://<your-account>.github.io/<repository>/` (available after the 
 ## What makes it fun
 
 A GIF is a stack of pictures with timings. A PDF is a stack of pages. PIF makes the obvious, slightly unreasonable
-connection: every frame becomes a page, the timing travels with the file, and a viewer can flip through the pages like
-a flipbook. Your GIF has successfully become an unreasonable PDF.
+connection: every frame becomes a page, the timing travels with the file, and the built-in Viewer scrolls through the
+actual PDF pages to play the animation. Your GIF has successfully become an unreasonable PDF.
 
 ## How GIF → PDF works
 
@@ -55,11 +55,11 @@ Native automatic playback is not guaranteed in ordinary PDF viewers.
 
 * **Playback**: Play / Pause, Previous / Next, Restart, speed 0.25x to 2x, Loop (follow source / forever / once), progress, fullscreen, keyboard (Space, arrows).
 * **Pages**: every page as a virtualised list; clicking a page opens it in Playback.
+* **Scroll** mode (default): the actual PDF.js document is displayed as a continuous vertical page stack. Playback scrolls through the real PDF pages using the source GIF timing; manual scrolling pauses playback and resume continues from that position.
 * **Instant** mode: frames switch immediately with the original timing.
-* **Flipbook** mode adds an effect to each frame change, only inside the Viewer; the pages in the PDF are never altered:
-  **Flip** (notepad page flips up), **Fade**, **Slide**, **Page Flip** (book page turn with shading). Effect length 50 to 500 ms.
-* **The timeline always wins.** An effect never lengthens a frame (`min(effect length, frame duration)`), frames are chosen from the absolute timeline, and a missing bitmap makes the effect shorter or skipped rather than late.
-* Respects `prefers-reduced-motion`, and falls back to Instant if the machine cannot keep up. See [`docs/viewer.md`](docs/viewer.md).
+* **Pages**: every page as a virtualised list; clicking a page opens it in Playback.
+* **The timeline always wins.** Frame positions are derived from the absolute timeline, including variable frame durations, speed changes and loop rules.
+* Respects `prefers-reduced-motion` by initially selecting Instant; users can explicitly choose Scroll. See [`docs/PIF-Web-v1.1-Implementation-Specification.md`](docs/PIF-Web-v1.1-Implementation-Specification.md).
 
 ## Supported input and limits
 
