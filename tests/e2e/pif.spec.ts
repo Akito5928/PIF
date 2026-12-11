@@ -239,22 +239,29 @@ test.describe("viewer", () => {
     await expect(page.getByTestId("play-button")).toHaveText("Pause");
   });
 
-  test("speed, loop and effect controls are available and consistent", async ({ page }) => {
-    await expect(page.getByTestId("effect-select")).toBeDisabled();
-    await expect(page.getByTestId("effect-state")).toContainText("Instant");
-    await page.getByTestId("mode-flipbook").click();
-    await expect(page.getByTestId("effect-select")).toBeEnabled();
-    await expect(page.getByTestId("transition-select")).toBeEnabled();
-    for (const eff of ["flip", "fade", "slide", "page-flip"]) {
-      await page.getByTestId("effect-select").selectOption(eff);
-      await page.getByTestId("restart-button").click();
-      await page.waitForTimeout(250);
-      await page.getByTestId("play-button").click();
-    }
-    await page.getByTestId("transition-select").selectOption("300");
-    await expect(page.getByTestId("effect-state")).toContainText("at most 300 ms");
+  test("Scroll is the default mode and Instant remains available", async ({ page }) => {
+    await expect(page.getByTestId("mode-scroll")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("scroll-view")).toBeVisible();
+    await expect(page.getByTestId("mode-instant")).toHaveAttribute("aria-pressed", "false");
     await page.getByTestId("mode-instant").click();
-    await expect(page.getByTestId("effect-state")).toContainText("Instant");
+    await expect(page.getByTestId("stage")).toBeVisible();
+    await page.getByTestId("mode-scroll").click();
+    await expect(page.getByTestId("scroll-view")).toBeVisible();
+    await expect(page.getByTestId("playback-state")).toContainText("actual PDF pages");
+  });
+
+  test("manual scrolling pauses playback and Play resumes from the selected position", async ({ page }) => {
+    await page.getByTestId("loop-select").selectOption("forever");
+    await page.getByTestId("play-button").click();
+    await expect(page.getByTestId("play-button")).toHaveText("Pause");
+    await page.getByTestId("scroll-document").evaluate(el => { el.scrollTop = 180; el.dispatchEvent(new Event("scroll")); });
+    await expect(page.getByTestId("play-button")).toHaveText("Play");
+    const before = await page.getByTestId("scroll-document").evaluate(el => el.scrollTop);
+    await page.getByTestId("play-button").click();
+    await expect(page.getByTestId("play-button")).toHaveText("Pause");
+    await page.waitForTimeout(80);
+    const after = await page.getByTestId("scroll-document").evaluate(el => el.scrollTop);
+    expect(after).toBeGreaterThanOrEqual(before - 2);
   });
 
   test("the pages list shows every page and selecting one opens it", async ({ page }) => {
@@ -319,9 +326,9 @@ test.describe("fallbacks", () => {
     await chooseGif(page, "simple-two-frame");
     await convert(page);
     await expect(page.getByTestId("mode-instant")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("viewer-notices")).toContainText("Flipbook effects were reduced because of performance or accessibility settings.");
-    await page.getByTestId("mode-flipbook").click(); // an explicit choice is honoured
-    await expect(page.getByTestId("mode-flipbook")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("viewer-notices")).toContainText("Automatic scrolling was reduced");
+    await page.getByTestId("mode-scroll").click(); // an explicit choice is honoured
+    await expect(page.getByTestId("mode-scroll")).toHaveAttribute("aria-pressed", "true");
   });
 });
 
