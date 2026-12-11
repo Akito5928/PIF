@@ -33,6 +33,7 @@ export function Viewer({ session }: Props): JSX.Element {
   const [bg, setBg] = useState<PreviewBackground>("checker");
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [renderWidth, setRenderWidth] = useState(0);
   const [upscaled, setUpscaled] = useState(false);
 
@@ -49,6 +50,7 @@ export function Viewer({ session }: Props): JSX.Element {
 
   const present = useCallback((s: Snapshot): void => {
     lastSnap.current = s;
+    setElapsed(e => Math.abs(e - s.elapsed) < 0.5 ? e : s.elapsed);
     setFrame(f => f === s.frame ? f : s.frame);
     setPlaying(p => p === s.playing ? p : s.playing);
     if (barRef.current) {
@@ -190,7 +192,7 @@ export function Viewer({ session }: Props): JSX.Element {
       {view === "playback" ? (
         <div className="playback">
           {playMode === "scroll" ? (
-            <ScrollView doc={session.doc} timeline={timeline} elapsed={lastSnap.current?.elapsed ?? 0} playing={playing} background={bg} onManualScroll={manualScroll} />
+            <ScrollView doc={session.doc} timeline={timeline} elapsed={elapsed} playing={playing} background={bg} onManualScroll={manualScroll} />
           ) : (
             <div className={`stage-wrap bg-${bg}`} ref={stageWrapRef} tabIndex={0} onKeyDown={onKey} aria-label="Animation. Space plays or pauses, arrow keys step through frames.">
               <div className="stage-sheet">
