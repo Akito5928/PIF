@@ -1,119 +1,124 @@
 # PIF
 
-**Turn a GIF into a PDF that plays.**  
-PIF converts an animated GIF into a regular multi-page PDF: **one frame is one page**. The built-in viewer plays the actual PDF pages with the original timing, either by continuous vertical scrolling or instant page changes. Everything happens in your browser.
+**Turn a GIF into a PDF that plays.**
 
-> **Status of this repository (read first).** The code is complete for the specified scope, but it was written in an
-> environment without a Rust toolchain or network access. The Rust crates have therefore **not been compiled or run
-> yet**; the first GitHub Actions run is the real test. What was executed and what was not is recorded honestly in
-> [`docs/definition-of-done.md`](docs/definition-of-done.md). Nothing in the compatibility table is claimed without a
-> measurement ([`docs/compatibility.md`](docs/compatibility.md)).
+PIF converts an animated GIF into a regular multi-page PDF: **one frame is one page**. The generated PDF is a normal document that can be opened in any PDF reader. PIF's built-in Viewer reads its timing metadata and plays the real PDF pages with continuous vertical scrolling or instant page changes.
 
-Web demo: `https://<your-account>.github.io/<repository>/` (available after the first successful deploy, see [Development](#development)).
+**Live demo:** https://akito5928.github.io/PIF/  
+**Latest release:** [PIF Web 1.1.0](https://github.com/Akito5928/PIF/releases/tag/v1.1.0)  
+**License:** MIT
 
-![The PIF Viewer playing a frame](docs/img/viewer-desktop.png)
+![PIF Viewer desktop screenshot](docs/img/viewer-desktop.png)
 
-*The Viewer (Playback tab) rendering a PIF-layout PDF in Chromium. The next two pictures show a Page Flip transition caught mid-turn, and the phone layout.*
+## Why PIF?
 
-![Page Flip mid-transition](docs/img/viewer-page-flip.png)
+A GIF is a sequence of images with timing information. A PDF is a sequence of pages. PIF connects the two: each GIF frame becomes a PDF page, and the original frame timing is stored in the PDF. The result is a standards-based PDF—not a video wrapped in a document.
 
-## What makes it fun
+The built-in Viewer can then play that PDF as an animation. In **Scroll** mode, the actual PDF.js document moves continuously through its pages. In **Instant** mode, the displayed page changes immediately at each frame boundary.
 
-A GIF is a stack of pictures with timings. A PDF is a stack of pages. PIF makes the obvious, slightly unreasonable
-connection: every frame becomes a page, the timing travels with the file, and the built-in Viewer scrolls through the
-actual PDF pages to play the animation. Your GIF has successfully become an unreasonable PDF.
+## Features
 
-## How GIF → PDF works
-
-```
-GIF bytes ─▶ scan blocks ─▶ per frame: LZW decode ─▶ composite on the canvas (disposal, transparency)
-          ─▶ resize (never enlarges) ─▶ PNG-or-JPEG choice ─▶ append one PDF page (/Dur, /Trans)
-          ─▶ XMP metadata (timings, loop) ─▶ re-open and validate the PDF ─▶ download
-```
-
-* The decoder, compositor, image encoder, PDF writer and PDF validator are one Rust crate (`pif-core`) compiled to WebAssembly.
-* Work runs in a Web Worker, one frame at a time, so the page stays responsive and **Cancel** works.
-* Details: [`docs/architecture.md`](docs/architecture.md), [`docs/gif-handling.md`](docs/gif-handling.md), [`docs/pif-format.md`](docs/pif-format.md).
-
-## Privacy
-
-> Your GIF is processed entirely in this browser. The file is not uploaded to a server.
-
-No upload, no analytics, no CDN: WASM, PDF.js, CSS and JS are bundled, and a Content-Security-Policy limits the page to
-its own origin. See [`docs/privacy.md`](docs/privacy.md).
-
-## PDF First
-
-The PDF is the product. It opens in any PDF viewer as a normal document, one page per frame, with real page images.
-No video stream, no JavaScript, no attachment. The PIF Viewer is an optional extra that reads the timing metadata
-(`/Dur` on every page and an XMP packet) and plays the pages. If the metadata is missing or damaged the Viewer says so
-and falls back to ordinary PDF behaviour.
-
-Native automatic playback is not guaranteed in ordinary PDF viewers.
+- **GIF to PDF:** one frame per page, with original frame timing preserved.
+- **Browser-only processing:** GIF data is processed locally; it is not uploaded to a server.
+- **Rust + WebAssembly core:** GIF decoding, compositing, image encoding, PDF generation and validation run in the browser.
+- **Web Worker processing:** conversion stays off the UI thread; progress and cancellation are supported.
+- **PDF-first output:** the downloaded file is an ordinary multi-page PDF with page images and timing metadata.
+- **Continuous Scroll playback:** the real PDF.js document is rendered as a vertical page stack and follows the source GIF timeline.
+- **Instant playback:** an alternative mode that switches pages without scrolling.
+- **Pages view:** browse a virtualized list of PDF pages and jump to a selected page.
+- **External PDFs:** open an existing PDF in the Viewer; without valid PIF timing metadata it is treated as an ordinary document.
+- **Reduced-motion support:** the Viewer initially selects Instant when `prefers-reduced-motion` is enabled.
 
 ## The Viewer
 
-* **Playback**: Play / Pause, Previous / Next, Restart, speed 0.25x to 2x, Loop (follow source / forever / once), progress, fullscreen, keyboard (Space, arrows).
-* **Pages**: every page as a virtualised list; clicking a page opens it in Playback.
-* **Scroll** mode (default): the actual PDF.js document is displayed as a continuous vertical page stack. Playback scrolls through the real PDF pages using the source GIF timing; manual scrolling pauses playback and resume continues from that position.
-* **Instant** mode: frames switch immediately with the original timing.
-* **Pages**: every page as a virtualised list; clicking a page opens it in Playback.
-* **The timeline always wins.** Frame positions are derived from the absolute timeline, including variable frame durations, speed changes and loop rules.
-* Respects `prefers-reduced-motion` by initially selecting Instant; users can explicitly choose Scroll. See [`docs/PIF-Web-v1.1-Implementation-Specification.md`](docs/PIF-Web-v1.1-Implementation-Specification.md).
+- Play / Pause, Previous / Next, Restart and progress.
+- Playback speed: 0.25x, 0.5x, 1x, 1.5x and 2x.
+- Loop: Follow source, Loop forever or Play once.
+- Fullscreen and keyboard controls (Space / K and arrow keys).
+- Transparent-area backgrounds: checkerboard, white or black.
+- Manual scrolling pauses automatic playback; pressing Play resumes from the selected document position.
+- Page rendering is virtualized to keep large documents manageable.
 
-## Supported input and limits
+Scroll is the default playback mode. Instant remains available as an alternative. The Viewer follows the source timeline, including variable frame durations and loop behaviour.
 
-| | |
+## How conversion works
+
+```text
+GIF bytes
+  -> parse blocks and decode each frame
+  -> composite partial frames, transparency and disposal
+  -> resize without enlarging
+  -> encode page image (PNG or JPEG)
+  -> write one PDF page per frame
+  -> store timing and loop metadata
+  -> reopen and validate the generated PDF
+  -> download
+```
+
+The Rust core is compiled to WebAssembly. The web application and its bundled dependencies run locally in the browser. See [Architecture](docs/architecture.md), [GIF handling](docs/gif-handling.md) and [PIF format](docs/pif-format.md).
+
+## Input limits
+
+| Setting | Limit / behaviour |
 |---|---|
-| Input | GIF87a / GIF89a, 25 MB, up to 500 frames |
-| Canvas | up to 25 megapixels (and 16,384 px per side) |
-| Output width | Auto (up to 1280 px), 320, 640, 960, 1280. Never enlarged |
-| Transparency | kept (PNG + soft mask), or flattened onto white / black / a colour |
-| Timing | preserved to 10 ms; zero delays become 100 ms with a warning |
-| Safety | a damaged GIF is rejected, never converted partially; a memory estimate blocks dangerous inputs before any work starts |
+| Input | GIF87a / GIF89a |
+| File size | 25 MB |
+| Frames | Up to 500 |
+| Canvas | Up to 25 megapixels and 16,384 px per side |
+| Output width | Auto (up to 1280 px), or 320 / 640 / 960 / 1280 px; never enlarged |
+| Transparency | Preserve, or flatten onto white / black / a custom colour |
+| Timing | Preserved to 10 ms; zero-delay frames are normalized to 100 ms with a warning |
+
+Damaged or unsafe inputs are rejected rather than partially converted. See [Known limitations](docs/limitations.md) for details.
+
+## Privacy
+
+**Your GIF stays in your browser.** PIF does not upload source files to a server and does not use analytics. The application bundles its runtime dependencies and applies a Content Security Policy. See [Privacy](docs/privacy.md).
 
 ## Development
 
-You do not have to install Rust or Node on your computer.
+You do not need to install Rust or Node globally just to use PIF. Development can be done in GitHub Codespaces or the repository's VS Code Dev Container.
 
-* **GitHub Actions** builds, tests and deploys everything ([`.github/workflows`](.github/workflows)).
-* **GitHub Codespaces / VS Code Dev Containers** use [`.devcontainer`](.devcontainer/devcontainer.json) so tools live in a container, not on your machine.
-
-Commands (inside the container, or on a machine that has Rust stable, Node 22 and `wasm-pack`):
+Requirements for local development: Rust stable, Node.js 20 or newer, npm and `wasm-pack`.
 
 ```bash
-npm install            # JS dependencies (pdfjs-dist is pinned)
-npm run wasm           # builds crates/pif-wasm into web/pif-web/src/wasm/pkg
-npm run dev            # Vite dev server
-npm run typecheck && npm test && npm run build
-cargo test --workspace # Rust unit + integration tests
-npx playwright test    # browser tests (needs `npm run build` first)
+npm install
+npm run wasm
+npm run dev
+
+# Quality checks
+npm run typecheck
+npm test
+npm run build
+cargo test --workspace
+npx playwright test
 ```
 
-To publish: push to `main`, enable **Settings → Pages → Source: GitHub Actions**. CI runs first; `deploy.yml` then
-builds with the repository path as base, deploys, and smoke-tests the live URL (page, WASM load, one conversion).
-More in [`docs/development.md`](docs/development.md) and [`docs/testing.md`](docs/testing.md).
+GitHub Actions runs the fixture, Rust, WebAssembly, frontend and browser test suites. The deployment workflow builds the app for the GitHub Pages repository path, deploys it, then runs a live smoke test that loads the app and performs a conversion.
 
-There is **no command-line interface**: the repository ships a web app only. (`tools/` holds test infrastructure
-that checks PDFs and generates fixtures; it does not convert GIFs and is not part of the product.)
+See [Development](docs/development.md) and [Testing](docs/testing.md).
 
-## Testing
+## Project status
 
-Rust unit and integration tests (including pixel comparison against an **independent** reference compositor), PDF
-structure tests, a third-party PDF verification step (qpdf, poppler, pikepdf), Vitest unit tests, and Playwright
-browser tests with pixel-level visual regression. See [`docs/testing.md`](docs/testing.md).
+**PIF Web 1.1.0 is complete for its defined feature scope.** The v1.1 implementation is merged into `main`. The main-branch CI run passed, and the GitHub Pages deployment and live conversion smoke test passed.
 
-## Known limitations
+This is a maintenance-ready release: future work can focus on bug fixes, compatibility improvements and user feedback rather than unfinished v1.1 features.
 
-See [`docs/limitations.md`](docs/limitations.md). In short: Rust and the full browser suite have not been executed
-by the author yet; PDF viewer compatibility is mostly `Unknown`; the Viewer needs a current evergreen browser; GIF
-"plain text" extensions are ignored; a GIF without a loop extension plays once.
+The compatibility of native third-party PDF readers is a separate matter: automatic playback is not guaranteed, and the matrix in [Compatibility](docs/compatibility.md) distinguishes verified behaviour from unknown behaviour.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [GIF handling](docs/gif-handling.md)
+- [PIF PDF format](docs/pif-format.md)
+- [Viewer](docs/viewer.md)
+- [Privacy](docs/privacy.md)
+- [Compatibility](docs/compatibility.md)
+- [Testing](docs/testing.md)
+- [Development](docs/development.md)
+- [Known limitations](docs/limitations.md)
+- [PIF Web 1.1 implementation specification](docs/PIF-Web-v1.1-Implementation-Specification.md)
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE). Dependency licenses are listed in [`docs/compatibility.md`](docs/compatibility.md#dependency-licenses).
-
-## Browser tests and CI platform notes
-
-* The browser jobs run on **`ubuntu-24.04`** and **`windows-2025`** on purpose: `ubuntu-latest` is Ubuntu 26.04, which the pinned Playwright 1.49.1 cannot install WebKit on (ADR 0014).
-* Microsoft Edge is attached over `--remote-debugging-port` because Edge 152+ crashes on downloads over Playwright's default pipe transport (ADR 0015).
+MIT. See [LICENSE](LICENSE). Dependency license information is maintained in [Compatibility](docs/compatibility.md).
