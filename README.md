@@ -5,7 +5,7 @@
 PIF converts an animated GIF into a regular multi-page PDF: **one frame is one page**. The generated PDF is a normal document that can be opened in any PDF reader. PIF's built-in Viewer reads its timing metadata and plays the real PDF pages with continuous vertical scrolling or instant page changes.
 
 **Live demo:** https://akito5928.github.io/PIF/  
-**Latest release:** [PIF Web 1.1.0](https://github.com/Akito5928/PIF/releases/tag/v1.1.0)  
+**Latest release:** [PIF Web 1.1.0](https://github.com/Akito5928/PIF/releases)  
 **License:** MIT
 
 ![PIF Viewer desktop screenshot](docs/img/viewer-desktop.png)
